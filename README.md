@@ -136,14 +136,15 @@ python -m pip install pytest
 Run LogSentinel using the included sample data:
 
 ```bash
-python -m src.logsentinel.main
+python -m src.logsentinel.main --year 2026
 ```
 
 Or specify an input log file:
 
 ```bash
-python -m src.logsentinel.main --input data/security.log
+python -m src.logsentinel.main --input data/security.log --year 2026
 ```
+The --year argument is required because traditional SSH syslog timestamps do not include a year. LogSentinel uses the supplied reference year to construct complete event timestamps and ensure reproducible analysis.
 
 Display available CLI options:
 
@@ -182,7 +183,7 @@ Run the test suite:
 python -m pytest -q
 ```
 
-**Current test results: 25 tests passing.**
+**Current test results: 30 tests passing.**
 
 The test suite covers:
 
@@ -192,6 +193,7 @@ The test suite covers:
 - Detection thresholds and time windows.
 - Configuration validation.
 - CLI execution and input handling.
+- Explicit reference year handling and CLI argument validation.
 
 ## Continuous Integration (CI)
 
@@ -221,7 +223,7 @@ docker build -t logsentinel:0.1 .
 ### Run the Container
 
 ```bash
-docker run --rm logsentinel:0.1
+docker run --rm logsentinel:0.1 python -m src.logsentinel.main --year 2026
 ```
 
 The Docker image uses **Python 3.14-slim** and includes the application source code and sample dataset.
@@ -231,7 +233,8 @@ The Docker image uses **Python 3.14-slim** and includes the application source c
 LogSentinel is an early-stage engineering project with several known limitations:
 
 - SSH log parsing supports a limited set of password authentication formats.
-- The parser currently assigns the year **2024** to timestamps.
+- SSH syslog timestamps do not include a year. LogSentinel requires an explicit reference year through the `--year` CLI argument.
+- All parsed events are assigned the same reference year. Log files spanning December and January are not yet handled with automatic year rollover detection.
 - Unsupported and malformed log entries are skipped rather than stored for further inspection.
 - Detection thresholds are configurable in Python code but are not yet exposed through external configuration files or CLI arguments.
 - Alerts are printed locally rather than exported as structured records.

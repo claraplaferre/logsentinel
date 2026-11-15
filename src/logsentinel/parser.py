@@ -5,7 +5,10 @@ from pathlib import Path
 from .models import SecurityEvent
 
 
-def parse_line(line: str) -> SecurityEvent | None:
+def parse_line(
+    line: str,
+    reference_year: int,
+) -> SecurityEvent | None:
     parts = line.split()
 
     if len(parts) < 14:
@@ -15,7 +18,7 @@ def parse_line(line: str) -> SecurityEvent | None:
 
     try:
         timestamp = datetime.strptime(
-            f"2024 {timestamp}",
+            f"{reference_year} {timestamp}",
             "%Y %b %d %H:%M:%S",
         )
     except ValueError:
@@ -48,11 +51,15 @@ def parse_line(line: str) -> SecurityEvent | None:
     )
 
 
-def load_events(path: Path) -> list[SecurityEvent]:
+def load_events(
+    path: Path,
+    reference_year: int,
+) -> list[SecurityEvent]:
+
     events = []
 
     for line in path.read_text().splitlines():
-        event = parse_line(line)
+        event = parse_line(line, reference_year=reference_year)
 
         if event is not None:
             events.append(event)

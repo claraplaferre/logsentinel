@@ -6,7 +6,7 @@ def test_parse_line_accepts_valid_ipv6():
         "Failed password for root from 2001:db8::42 port 22 ssh2"
     )
 
-    event = parse_line(line)
+    event = parse_line(line, reference_year=2026)
 
     assert event is not None
     assert event.source_ip == "2001:db8::42"
@@ -19,7 +19,7 @@ def test_parse_line_rejects_invalid_ipv4():
         "Failed password for root from 999.999.999.999 port 22 ssh2"
     )
 
-    event = parse_line(line)
+    event = parse_line(line, reference_year=2026)
 
     assert event is None
 
@@ -29,7 +29,7 @@ def test_parse_line_rejects_invalid_timestamp():
         "Failed password for root from 192.168.1.10 port 22 ssh2"
     )
 
-    event = parse_line(line)
+    event = parse_line(line, reference_year=2026)
 
     assert event is None
 
@@ -40,7 +40,7 @@ def test_parse_line_accepts_invalid_user_format():
         "from 192.168.1.10 port 22 ssh2"
     )
 
-    event = parse_line(line)
+    event = parse_line(line, reference_year=2026)
 
     assert event is not None
     assert event.username == "admin"
@@ -51,7 +51,7 @@ def test_load_events_empty_file(tmp_path):
     log_file = tmp_path / "empty.log"
     log_file.write_text("")
 
-    events = load_events(log_file)
+    events = load_events(log_file, reference_year=2026)
 
     assert events == []
 
@@ -67,7 +67,7 @@ def test_load_events_skips_malformed_lines(tmp_path):
         "Failed password for admin from 192.168.1.10 port 22 ssh2\n"
     )
 
-    events = load_events(log_file)
+    events = load_events(log_file, reference_year=2026)
 
     assert len(events) == 2
     assert events[0].username == "root"
@@ -79,7 +79,31 @@ def test_parse_line_assigns_reference_year():
         "Failed password for root from 192.168.1.10 port 22 ssh2"
     )
 
-    event = parse_line(line)
+    event = parse_line(line, reference_year=2026)
 
     assert event is not None
-    assert event.timestamp.year == 2024
+    assert event.timestamp.year == 2026
+
+def test_parse_line_accepts_custom_reference_year():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10 port 22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is not None
+    assert event.timestamp.year == 2026
+
+def test_load_events_accepts_custom_reference_year(tmp_path):
+    log_file = tmp_path / "auth.log"
+
+    log_file.write_text(
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10 port 22 ssh2\n"
+    )
+
+    events = load_events(log_file, reference_year=2026)
+
+    assert len(events) == 1
+    assert events[0].timestamp.year == 2026

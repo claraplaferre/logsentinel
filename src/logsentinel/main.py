@@ -22,7 +22,17 @@ def main() -> None:
         help="Path to the security log file",
     )
 
+    parser.add_argument(
+        "--year",
+        type=int,
+        required=True,
+        help="Reference year for SSH log timestamps (required)",
+    )
     args = parser.parse_args()
+
+    if not 1 <= args.year <= 9999:
+        parser.error("--year must be between 1 and 9999")
+
     log_path = args.input
 
     if not log_path.exists():
@@ -32,7 +42,7 @@ def main() -> None:
         parser.error(f"Path is not a file: {log_path}")
 
     try:
-        events = load_events(log_path)
+        events = load_events(log_path, reference_year=args.year)
     except OSError as exc:
         parser.error(f"Cannot read log file '{log_path}': {exc}")
 
