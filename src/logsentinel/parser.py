@@ -32,12 +32,30 @@ def parse_line(
         return None
 
     try:
-        from_index = parts.index("from")
-        username = parts[from_index - 1]
+        password_index = parts.index("password")
+        from_index = parts.index("from", password_index + 1)
+
+        if parts[from_index - 2] == "for":
+            username = parts[from_index - 1]
+
+        elif parts[from_index - 4:from_index - 1] == ["for", "invalid", "user"]:
+            username = parts[from_index - 1]
+
+        else:
+            return None
+
         source_ip = parts[from_index + 1]
+
+        if parts[from_index + 2] != "port":
+            return None
+
+        port = int(parts[from_index + 3])
+
+        if not 1 <= port <= 65535:
+            return None
+
     except (ValueError, IndexError):
-        return None
-	
+        return None    
     try:
     	ip_address(source_ip)
     except ValueError:

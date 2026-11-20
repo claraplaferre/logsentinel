@@ -107,3 +107,75 @@ def test_load_events_accepts_custom_reference_year(tmp_path):
 
     assert len(events) == 1
     assert events[0].timestamp.year == 2026
+
+def test_parse_line_rejects_unexpected_username_tokens():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root extra from 192.168.1.10 port 22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_handles_from_in_hostname():
+    line = (
+        "Sep 08 18:00:00 from sshd[1234]: "
+        "Failed password for root from 192.168.1.10 port 22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is not None
+    assert event.username == "root"
+    assert event.source_ip == "192.168.1.10"
+
+def test_parse_line_rejects_missing_for_keyword():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password root from 192.168.1.10 port 22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_rejects_missing_port():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_rejects_missing_port_keyword():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10 extra data ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_rejects_invalid_port():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10 port ABC ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_rejects_out_of_range_port():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10 port 70000 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
