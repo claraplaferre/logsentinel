@@ -27,3 +27,30 @@ jobs:
 
       - name: Run SAST security scan
         run: python -m bandit -r src/
+
+      - name: Build Docker image
+        run: docker build --pull -t logsentinel:ci .
+
+      - name: Run Trivy vulnerability report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: 'v0.76.2'
+          scan-type: 'image'
+          image-ref: 'logsentinel:ci'
+          scanners: 'vuln'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: false
+          exit-code: '0'
+
+      - name: Run Trivy security gate
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'logsentinel:ci'
+          scanners: 'vuln'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
