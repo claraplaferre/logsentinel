@@ -14,6 +14,17 @@ def parse_line(
     if len(parts) < 14:
         return None
 
+    if not parts[4].startswith("sshd[") or not parts[4].endswith("]:"):
+        return None
+
+    pid = parts[4][5:-2]
+
+    if not pid.isascii() or not pid.isdigit():
+        return None
+
+    if int(pid) <= 0:
+        return None
+
     timestamp = " ".join(parts[0:3])
 
     try:

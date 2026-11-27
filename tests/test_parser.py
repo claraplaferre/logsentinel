@@ -179,3 +179,33 @@ def test_parse_line_rejects_out_of_range_port():
     event = parse_line(line, reference_year=2026)
 
     assert event is None
+
+def test_parse_line_rejects_negative_port():
+    line = (
+        "Sep 08 18:00:00 server sshd[1234]: "
+        "Failed password for root from 192.168.1.10 port -22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_rejects_non_sshd_service():
+    line = (
+        "Sep 08 18:00:00 server other-service[1234]: "
+        "Failed password for root from 192.168.1.10 port 22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
+
+def test_parse_line_rejects_invalid_sshd_pid():
+    line = (
+        "Sep 08 18:00:00 server sshd[ABC]: "
+        "Failed password for root from 192.168.1.10 port 22 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None
