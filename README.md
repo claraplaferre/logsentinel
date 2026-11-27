@@ -1,25 +1,46 @@
 # LogSentinel
 
-LogSentinel is a personal Python project for analysing Linux SSH authentication logs and detecting suspicious activity through configurable, rule-based detection.
+LogSentinel is a personal Python-based security engineering project for analysing Linux SSH authentication logs and detecting suspicious activity through configurable, rule-based detection.
 
-The project provides a hands-on environment for exploring Linux log processing, detection engineering, automated testing, containerisation, and software reliability.
+The project combines security log analysis, detection engineering, automated testing, DevSecOps practices, container security, and Kubernetes orchestration.
 
-> **Status:** v0.1 — Functional prototype with two detection rules, a command-line interface, automated tests, Docker support, and GitHub Actions CI.
+It provides a hands-on environment for exploring secure software development, infrastructure automation, and reproducible application execution.
+
+> **Status:** v0.1 — Functional prototype with two detection rules, a command-line interface, 40 automated tests, security-focused CI, Docker support, and validated local Kubernetes execution.
+
+## Technology Stack
+
+| Area | Technologies |
+| --- | --- |
+| Programming | Python |
+| Systems & Networking | Linux, SSH, IPv4, IPv6 |
+| Automated Testing | pytest |
+| Version Control | Git, GitHub |
+| Continuous Integration | GitHub Actions |
+| Static Application Security Testing | Bandit |
+| Container Vulnerability Scanning | Trivy |
+| Containerisation | Docker |
+| Container Orchestration | Kubernetes |
+| Container Runtime | containerd |
 
 ## Current Features
 
 - Parse SSH authentication logs containing successful and failed password attempts.
 - Convert valid log entries into structured `SecurityEvent` objects.
 - Validate IPv4 and IPv6 source addresses.
+- Validate SSH service identifiers, process identifiers, usernames, and port numbers.
 - Skip malformed or unsupported log entries.
 - Group failed authentication attempts by source IP.
 - Detect suspicious activity using configurable thresholds and sliding time windows.
 - Generate alerts through two detection rules: **LS-001** and **LS-002**.
 - Produce summary reports of authentication activity.
 - Analyse log files through a command-line interface (CLI).
-- Run automated tests with pytest.
+- Validate application behaviour through 40 automated tests.
+- Perform static application security testing with Bandit.
+- Scan Docker images for known vulnerabilities using Trivy.
+- Enforce an automated container vulnerability security gate in CI.
 - Execute the application in a Docker container.
-- Run automated tests automatically through GitHub Actions.
+- Execute and validate batch workloads on a local Kubernetes cluster.
 
 ## Detection Rules
 
@@ -27,7 +48,10 @@ The project provides a hands-on environment for exploring Linux log processing, 
 
 Detects failed SSH authentication attempts targeting multiple unique user accounts from the same source IP within a configurable time window.
 
+This rule identifies activity consistent with potential password spraying behaviour.
+
 **Default configuration:**
+
 - Minimum unique users: **3**
 - Time window: **60 seconds**
 
@@ -45,7 +69,10 @@ This activity meets the default LS-001 detection threshold.
 
 Detects repeated failed SSH authentication attempts originating from the same source IP within a configurable time window.
 
+This rule identifies activity consistent with potential brute-force authentication attempts.
+
 **Default configuration:**
+
 - Minimum failed attempts: **5**
 - Time window: **60 seconds**
 
@@ -53,7 +80,7 @@ Unlike LS-001, this rule does not require attempts against multiple user account
 
 > **Note:** Both rules identify potentially suspicious behaviour. An alert does not, by itself, confirm an attack or system compromise.
 
-## Architecture
+## Application Architecture
 
 ```text
 SSH Authentication Logs
@@ -67,19 +94,21 @@ SSH Authentication Logs
           +------------------+
           |                  |
           v                  v
-   Detection Engine     Reporting
+   Detection Engine      Reporting
       /       \              |
      v         v             v
   LS-001     LS-002     Summary Report
      \         /
       v       v
-   SecurityAlert
+    SecurityAlert
           |
           v
       CLI Output
 ```
 
 The application separates log parsing, event models, detection rules, configuration, reporting, and CLI execution into individual Python modules.
+
+This modular architecture supports maintainability, independent testing, and future extensions.
 
 ## Project Structure
 
@@ -90,6 +119,8 @@ logsentinel/
 │       └── tests.yml
 ├── data/
 │   └── security.log
+├── k8s/
+│   └── job.yaml
 ├── src/
 │   └── logsentinel/
 │       ├── __init__.py
@@ -107,6 +138,7 @@ logsentinel/
 ├── .dockerignore
 ├── .gitignore
 ├── Dockerfile
+├── requirements-dev.txt
 └── README.md
 ```
 
@@ -114,9 +146,11 @@ logsentinel/
 
 ### Requirements
 
-- Python 3.11 (used in CI)
-- pytest for automated testing
-- Docker (optional)
+- Python 3.11 or a compatible newer version.
+- pip and venv for the local development environment.
+- Docker for containerised execution (optional).
+- Kubernetes and kubectl for local orchestration (optional).
+- Trivy for manual container vulnerability scanning (optional).
 
 ### Local Execution
 
@@ -127,10 +161,10 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-Install the test dependency:
+Install the development dependencies:
 
 ```bash
-python -m pip install pytest
+python -m pip install -r requirements-dev.txt
 ```
 
 Run LogSentinel using the included sample data:
@@ -144,7 +178,8 @@ Or specify an input log file:
 ```bash
 python -m src.logsentinel.main --input data/security.log --year 2026
 ```
-The --year argument is required because traditional SSH syslog timestamps do not include a year. LogSentinel uses the supplied reference year to construct complete event timestamps and ensure reproducible analysis.
+
+The `--year` argument is required because traditional SSH syslog timestamps do not include a year. LogSentinel uses the supplied reference year to construct complete event timestamps and support reproducible analysis.
 
 Display available CLI options:
 
@@ -169,9 +204,23 @@ SecurityAlert(rule_id='LS-002', source_ip='203.0.113.42', ...)
 Total events: 15
 Failed logins: 13
 Successful logins: 2
+
+Targeted users:
+  6 admin
+  3 root
+  2 guest
+  1 backup
+  1 developer
+
+Top source IPs:
+ 10 203.0.113.42
+  2 198.51.100.17
+  1 192.0.2.55
 ```
 
-The report also includes failed authentication counts by targeted username and source IP.
+Both detection rules are triggered by the included sample dataset.
+
+The same functional results have been validated through local Python execution, Docker, and Kubernetes.
 
 ## Automated Testing
 
@@ -183,75 +232,370 @@ Run the test suite:
 python -m pytest -q
 ```
 
-**Current test results: 30 tests passing.**
+**Current test results: 40 tests passing.**
 
 The test suite covers:
 
 - SSH authentication log parsing.
 - Invalid and malformed input handling.
 - IPv4 and IPv6 validation.
-- Detection thresholds and time windows.
+- Username validation.
+- SSH service and process identifier validation.
+- Port number validation.
+- Detection thresholds and sliding time windows.
 - Configuration validation.
 - CLI execution and input handling.
 - Explicit reference year handling and CLI argument validation.
 
-## Continuous Integration (CI)
+Automated testing supports regression prevention and incremental application development.
 
-GitHub Actions automatically executes the test suite on:
+## DevSecOps and Continuous Integration
+
+LogSentinel integrates automated functional testing and security analysis into its development workflow using GitHub Actions.
+
+The CI pipeline runs on:
 
 - Every push.
 - Every pull request.
 
+### CI Pipeline Architecture
+
+```text
+          Git Push / Pull Request
+                     |
+                     v
+             GitHub Actions
+                     |
+                     v
+          Install Dev Dependencies
+                     |
+                     v
+             Automated Tests
+                 (pytest)
+                     |
+                     v
+          Static Security Analysis
+                 (Bandit)
+                     |
+                     v
+             Docker Image Build
+                     |
+                     v
+         Container Vulnerability Report
+                 (Trivy)
+                     |
+                     v
+          Vulnerability Security Gate
+                 (Trivy)
+                     |
+              +------+------+
+              |             |
+              v             v
+          CI Success     CI Failure
+```
+
 The workflow uses:
 
-- Ubuntu (`ubuntu-latest`)
-- Python 3.11
-- pytest
+- Ubuntu (`ubuntu-latest`).
+- Python 3.11.
+- Version-pinned Python development dependencies.
+- pytest for automated testing.
+- Bandit for static application security testing.
+- Docker for container image builds.
+- Trivy for container vulnerability scanning.
 
 **Workflow:** `.github/workflows/tests.yml`
 
+### Static Application Security Testing (SAST)
+
+Bandit is integrated into the CI pipeline to identify common security issues in Python source code.
+
+Run the scan locally:
+
+```bash
+python -m bandit -r src/
+```
+
+The initial Bandit scan completed with no reported security findings.
+
+The CI workflow fails if Bandit reports security issues under its configured scanning policy.
+
+### Container Vulnerability Scanning
+
+Trivy analyses the Docker image for known vulnerabilities in operating system packages and supported language dependencies.
+
+Run a local vulnerability scan:
+
+```bash
+trivy image --scanners vuln logsentinel:dev
+```
+
+Focus on high and critical severity findings:
+
+```bash
+trivy image --scanners vuln \
+  --severity HIGH,CRITICAL \
+  logsentinel:dev
+```
+
+### Automated Security Gate
+
+The CI pipeline implements two complementary Trivy scanning stages:
+
+1. **Vulnerability reporting:** Reports all detected HIGH and CRITICAL vulnerability findings, including those without an available fix.
+2. **Security enforcement:** Fails the CI workflow when fixable HIGH or CRITICAL vulnerability findings are detected.
+
+The security enforcement policy can be reproduced locally:
+
+```bash
+trivy image --scanners vuln \
+  --severity HIGH,CRITICAL \
+  --ignore-unfixed \
+  --exit-code 1 \
+  logsentinel:dev
+```
+
+This approach maintains visibility of unresolved vulnerabilities while enforcing remediation of high-severity findings for which fixes are available.
+
+A successful security gate does not imply that the image is free of vulnerabilities.
+
 ## Docker
 
-LogSentinel can be executed inside a Docker container.
+LogSentinel can be executed inside a Docker container, providing a consistent and isolated application environment.
+
+The Docker image uses **Python 3.14-slim** and includes the application source code and sample dataset.
 
 ### Build the Image
 
 ```bash
-docker build -t logsentinel:0.1 .
+docker build --pull -t logsentinel:dev .
 ```
 
 ### Run the Container
 
 ```bash
-docker run --rm logsentinel:0.1 python -m src.logsentinel.main --year 2026
+docker run --rm logsentinel:dev \
+  python -m src.logsentinel.main --year 2026
 ```
 
-The Docker image uses **Python 3.14-slim** and includes the application source code and sample dataset.
+### Container Security and Hardening
+
+The Docker image has been reviewed and hardened based on vulnerability findings identified through Trivy.
+
+Implemented measures include:
+
+- Using a slim Python base image.
+- Updating the base image during builds.
+- Upgrading the affected `libzstd1` operating system package.
+- Removing pip from the final runtime filesystem because LogSentinel does not require external Python runtime dependencies.
+- Removing temporary APT package lists.
+- Rebuilding and rescanning the image after remediation.
+- Validating application functionality after security-related changes.
+
+### Vulnerability Remediation Results
+
+The following results were obtained during local Trivy scans on 27 November 2026.
+
+| Vulnerability findings | Before hardening | After hardening |
+| --- | ---: | ---: |
+| HIGH | 59 | 53 |
+| CRITICAL | 0 | 0 |
+| Fixable HIGH/CRITICAL | 6 | 0 |
+
+**Result:** 100% reduction in detected fixable HIGH and CRITICAL vulnerability findings at the time of scanning.
+
+The remaining HIGH severity findings did not have an available fix according to the scanner at the time of assessment.
+
+These figures represent package-level vulnerability findings, not necessarily unique CVEs. Results may change as base images, packages, and vulnerability databases evolve.
+
+## Kubernetes
+
+LogSentinel supports containerised batch execution on a local Kubernetes cluster.
+
+The application is deployed as a **Kubernetes Job** rather than a Deployment because it processes a finite log dataset, generates security alerts and summary reports, and terminates after execution.
+
+### Validated Environment
+
+- Docker Desktop.
+- Local kind-based Kubernetes cluster.
+- Kubernetes v1.36.1.
+- Single control-plane node.
+- containerd container runtime.
+- kubectl.
+
+### Kubernetes Architecture
+
+```text
+          Docker Image
+         logsentinel:dev
+                |
+                v
+       Kubernetes Cluster
+                |
+                v
+        Kubernetes Job
+        logsentinel-job
+                |
+                v
+               Pod
+                |
+                v
+       LogSentinel Container
+                |
+                v
+     Log Analysis and Detection
+                |
+                v
+       Alerts and CLI Report
+                |
+                v
+          Job Completed
+```
+
+**Manifest:** `k8s/job.yaml`
+
+The manifest defines:
+
+- A Kubernetes Job using the `batch/v1` API.
+- The LogSentinel container image.
+- A local image availability policy.
+- The application execution command.
+- The reference year argument.
+- No automatic retries after Job failure.
+- A container restart policy of `Never`.
+
+### Build the Container Image
+
+```bash
+docker build --pull -t logsentinel:dev .
+```
+
+### Verify Cluster Availability
+
+```bash
+kubectl config current-context
+kubectl get nodes
+```
+
+Ensure that kubectl is connected to the intended local development cluster and that the node is in the `Ready` state.
+
+### Local Image Availability
+
+The Kubernetes manifest uses:
+
+```yaml
+imagePullPolicy: Never
+```
+
+This policy requires the container image to be available in the Kubernetes node's local image storage.
+
+During initial deployment, the Kubernetes Pod reported `ErrImageNeverPull` because the image was available in Docker but not in the node's containerd image store.
+
+The issue was resolved by importing the existing Docker image directly into the Kubernetes node.
+
+For the validated Docker Desktop kind-based environment, enable the visibility of Kubernetes system containers and identify the node container:
+
+```bash
+docker ps -a
+```
+
+Import the image into the node's containerd image store:
+
+```bash
+docker save logsentinel:dev | \
+  docker exec -i desktop-control-plane \
+  ctr -n k8s.io images import -
+```
+
+The node container name may differ depending on the local Kubernetes configuration.
+
+This procedure is specific to the validated local environment. Other Kubernetes environments may require a different image-loading mechanism or an accessible container registry.
+
+### Execute the Kubernetes Job
+
+```bash
+kubectl apply -f k8s/job.yaml
+```
+
+Check the Job and Pod status:
+
+```bash
+kubectl get jobs
+kubectl get pods
+```
+
+Wait for successful Job completion:
+
+```bash
+kubectl wait --for=condition=complete \
+  job/logsentinel-job --timeout=120s
+```
+
+Retrieve the application output:
+
+```bash
+kubectl logs job/logsentinel-job
+```
+
+### Kubernetes Execution Results
+
+The local Kubernetes execution was successfully validated with the following results:
+
+| Validation | Result |
+| --- | --- |
+| Pod status | Completed |
+| Container restarts | 0 |
+| Total events | 15 |
+| Failed logins | 13 |
+| Successful logins | 2 |
+| Security alerts | 2 |
+| Detection rules triggered | LS-001 and LS-002 |
+
+The results matched the output obtained through Docker execution.
+
+### Cleanup
+
+Remove the Kubernetes Job and its associated Pod:
+
+```bash
+kubectl delete -f k8s/job.yaml
+```
+
+To execute the Job again, ensure the required image is available in the node and reapply the manifest.
 
 ## Current Limitations
 
 LogSentinel is an early-stage engineering project with several known limitations:
 
 - SSH log parsing supports a limited set of password authentication formats.
-- SSH syslog timestamps do not include a year. LogSentinel requires an explicit reference year through the `--year` CLI argument.
-- All parsed events are assigned the same reference year. Log files spanning December and January are not yet handled with automatic year rollover detection.
+- SSH syslog timestamps require an explicit reference year through the `--year` CLI argument.
+- Log files spanning December and January are not yet handled with automatic year rollover detection.
 - Unsupported and malformed log entries are skipped rather than stored for further inspection.
 - Detection thresholds are configurable in Python code but are not yet exposed through external configuration files or CLI arguments.
 - Alerts are printed locally rather than exported as structured records.
 - Log ingestion is file-based rather than continuous or real-time.
-- The project is not a distributed monitoring system.
+- Kubernetes execution has been validated in a local, single-node development environment only.
+- Kubernetes resource requests, resource limits, and external configuration are not yet implemented.
+- The container does not yet use a dedicated non-root runtime user.
+- The CI pipeline implements automated testing and security scanning, but not continuous delivery or automated deployment.
+- The security gate does not block vulnerability findings for which no fix is available.
+- Dynamic application security testing (DAST) is not currently implemented.
+- The project is not a production-ready or distributed monitoring system.
 
 ## Roadmap
 
 Planned improvements include:
 
-1. More robust SSH log parsing and timestamp handling.
+1. Further SSH log parsing and timestamp handling improvements.
 2. External configuration for detection rules.
 3. Additional authentication detection rules.
 4. Structured alert output and operational metrics.
-5. Improved Linux log ingestion.
-6. Statistical anomaly detection.
-7. Further packaging and deployment improvements.
+5. Kubernetes resource management and container security improvements.
+6. Prometheus and Grafana integration for observability.
+7. Infrastructure as Code and deployment automation.
+8. Improved Linux log ingestion.
+9. Statistical and machine learning-based anomaly detection.
+10. Further packaging and distributed execution capabilities.
 
 ## Engineering Focus
 
@@ -259,8 +603,15 @@ LogSentinel is an evolving security engineering project used to explore:
 
 - Linux systems and authentication logs.
 - Security monitoring and detection engineering.
-- Python software development.
-- Automated testing and continuous integration.
-- Containerisation and reproducible execution.
-- Software reliability and observability.
+- Modular Python software development.
+- Automated testing and regression prevention.
+- Continuous integration and development automation.
+- Shift-left security and DevSecOps practices.
+- Static application security testing.
+- Container vulnerability assessment and remediation.
+- Docker containerisation and Kubernetes orchestration.
+- Infrastructure troubleshooting and software reliability.
+- Observability and operational monitoring.
 - Statistical approaches to anomaly detection.
+
+The project follows an incremental development approach, combining practical implementation, automated validation, security assessment, and technical documentation.
