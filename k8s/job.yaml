@@ -9,11 +9,39 @@ spec:
 
   template:
     spec:
+      automountServiceAccountToken: false
+
       containers:
         - name: logsentinel
           image: logsentinel:dev
           imagePullPolicy: Never
           command: ["python", "-m", "src.logsentinel.main"]
-          args: ["--year", "2026"]
+          args: ["--year", "$(REFERENCE_YEAR)"]
+
+          env:
+            - name: REFERENCE_YEAR
+              valueFrom:
+                configMapKeyRef:
+                  name: logsentinel-config
+                  key: REFERENCE_YEAR
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
 
       restartPolicy: Never

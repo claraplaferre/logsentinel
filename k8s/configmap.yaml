@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: logsentinel-config
+
+data:
+  REFERENCE_YEAR: "2026"
