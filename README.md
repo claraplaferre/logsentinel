@@ -1,13 +1,14 @@
-
 # LogSentinel
 
-LogSentinel is a personal Python-based security engineering project for analysing Linux SSH authentication logs and detecting suspicious activity through configurable, rule-based detection.
+LogSentinel is a personal Python-based security engineering project for analysing Linux SSH authentication logs, detecting suspicious activity through configurable rule-based detection, and monitoring application behaviour through an integrated observability infrastructure.
 
-The project combines security log analysis, detection engineering, automated testing, DevSecOps practices, container security, and Kubernetes orchestration.
+The project combines security log analysis, detection engineering, automated testing, DevSecOps practices, container security, Kubernetes orchestration, and operational monitoring.
 
-It provides a hands-on environment for exploring secure software development, infrastructure automation, and reproducible application execution.
+It provides a hands-on environment for exploring secure software development, infrastructure automation, software reliability, and reproducible application execution.
 
-> **Status:** v0.1 — Functional prototype with two detection rules, a command-line interface, 40 automated tests, security-focused CI, Docker support, and validated local Kubernetes execution with resource controls, runtime hardening, and external configuration.
+> **Status:** v0.1 — Functional prototype with two detection rules, a command-line interface, 63 automated tests, security-focused CI, hardened Docker containers, validated local Kubernetes execution, Prometheus metrics, Pushgateway integration, and an automatically provisioned Grafana dashboard.
+
+---
 
 ## Technology Stack
 
@@ -23,8 +24,18 @@ It provides a hands-on environment for exploring secure software development, in
 | Containerisation | Docker |
 | Container Orchestration | Kubernetes |
 | Container Runtime | containerd |
+| Metrics Instrumentation | Prometheus Python Client |
+| Batch Metrics Publication | Prometheus Pushgateway |
+| Monitoring & Time-Series Storage | Prometheus |
+| Metrics Query Language | PromQL |
+| Data Visualisation | Grafana |
+| Configuration Management | YAML, JSON, Kubernetes ConfigMaps |
+
+---
 
 ## Current Features
+
+### Security Analysis and Detection
 
 - Parse SSH authentication logs containing successful and failed password attempts.
 - Convert valid log entries into structured `SecurityEvent` objects.
@@ -35,20 +46,47 @@ It provides a hands-on environment for exploring secure software development, in
 - Detect suspicious activity using configurable thresholds and sliding time windows.
 - Generate alerts through two detection rules: **LS-001** and **LS-002**.
 - Produce summary reports of authentication activity.
-- Analyse log files through a command-line interface (CLI).
-- Validate application behaviour through 40 automated tests.
+- Analyse log files through a command-line interface.
+
+### Software Quality and DevSecOps
+
+- Validate application behaviour through 63 automated tests.
 - Perform static application security testing with Bandit.
 - Scan Docker images for known vulnerabilities using Trivy.
 - Enforce an automated container vulnerability security gate in CI.
+- Separate runtime and development dependencies.
+- Validate dependency consistency.
+- Execute automated tests and security scans through GitHub Actions.
+
+### Containerisation and Kubernetes
+
 - Execute the application in a Docker container.
-- Execute and validate batch workloads on a local Kubernetes cluster.
 - Run containers as a dedicated non-root user.
+- Execute batch workloads on a local Kubernetes cluster.
 - Configure Kubernetes CPU and memory requests and limits.
-- Enforce container runtime security restrictions.
+- Enforce restrictive container runtime security controls.
 - Disable automatic Service Account token mounting.
 - Externalise application configuration through Kubernetes ConfigMaps.
 - Validate configuration failure and recovery.
 - Perform manual runtime security validation.
+
+### Monitoring and Observability
+
+- Instrument the application using the Prometheus Python Client.
+- Generate application-level security and operational metrics.
+- Publish batch execution metrics through Prometheus Pushgateway.
+- Collect metrics through Prometheus.
+- Query and aggregate metrics using PromQL.
+- Visualise security activity and application health through Grafana.
+- Monitor processing duration and execution status.
+- Track the time since the last successful execution.
+- Monitor Prometheus and Pushgateway scrape availability.
+- Preserve previous successful execution metrics during supported application failure scenarios.
+- Validate monitoring infrastructure failure and recovery.
+- Automatically provision Grafana dashboards and data sources.
+- Integrate Kubernetes batch execution with the monitoring infrastructure.
+
+---
 
 ## Detection Rules
 
@@ -88,35 +126,60 @@ Unlike LS-001, this rule does not require attempts against multiple user account
 
 > **Note:** Both rules identify potentially suspicious behaviour. An alert does not, by itself, confirm an attack or system compromise.
 
+---
+
 ## Application Architecture
 
 ```text
-SSH Authentication Logs
-          |
-          v
-      Log Parser
-          |
-          v
-    SecurityEvent
-          |
-          +------------------+
-          |                  |
-          v                  v
-   Detection Engine      Reporting
-      /       \              |
-     v         v             v
-  LS-001     LS-002     Summary Report
-     \         /
-      v       v
-    SecurityAlert
-          |
-          v
-      CLI Output
+                  SSH Authentication Logs
+                            |
+                            v
+                        Log Parser
+                            |
+                            v
+                       SecurityEvent
+                            |
+                 +----------+----------+
+                 |                     |
+                 v                     v
+          Detection Engine          Reporting
+             /       \                 |
+            v         v                v
+         LS-001     LS-002        Summary Report
+            \         /                |
+             v       v                 |
+            SecurityAlert              |
+                 |                     |
+                 +----------+----------+
+                            |
+                 +----------+----------+
+                 |                     |
+                 v                     v
+              CLI Output        Metrics Instrumentation
+                                       |
+                                       v
+                               Prometheus Registry
+                                       |
+                                       v
+                                Metrics Publisher
+                                       |
+                                       v
+                                  Pushgateway
+                                       |
+                                       v
+                                   Prometheus
+                                       |
+                                       v
+                                    Grafana
 ```
 
-The application separates log parsing, event models, detection rules, configuration, reporting, and CLI execution into individual Python modules.
+The application separates log parsing, event models, detection rules, configuration, reporting, metrics instrumentation, metrics publication, and CLI execution into individual Python modules.
 
-This modular architecture supports maintainability, independent testing, and future extensions.
+This modular architecture supports maintainability, independent testing, separation of responsibilities, and future extensions.
+
+Metrics publication is optional during local CLI execution, allowing the core detection engine to operate independently of the monitoring infrastructure.
+
+---
 
 ## Project Structure
 
@@ -130,26 +193,45 @@ logsentinel/
 ├── k8s/
 │   ├── configmap.yaml
 │   └── job.yaml
+├── monitoring/
+│   ├── grafana/
+│   │   ├── dashboards/
+│   │   │   └── logsentinel-dashboard.json
+│   │   └── provisioning/
+│   │       ├── dashboards/
+│   │       │   └── logsentinel.yml
+│   │       └── datasources/
+│   │           └── prometheus.yml
+│   └── prometheus/
+│       └── prometheus.yml
 ├── src/
 │   └── logsentinel/
 │       ├── __init__.py
 │       ├── config.py
 │       ├── detection.py
 │       ├── main.py
+│       ├── metrics.py
 │       ├── models.py
 │       ├── parser.py
+│       ├── publisher.py
 │       └── reporting.py
 ├── tests/
 │   ├── test_cli.py
 │   ├── test_config.py
 │   ├── test_detection.py
-│   └── test_parser.py
+│   ├── test_metrics.py
+│   ├── test_monitoring.py
+│   ├── test_parser.py
+│   └── test_publisher.py
 ├── .dockerignore
 ├── .gitignore
 ├── Dockerfile
+├── requirements.txt
 ├── requirements-dev.txt
 └── README.md
 ```
+
+---
 
 ## Running LogSentinel
 
@@ -157,9 +239,19 @@ logsentinel/
 
 - Python 3.11 or a compatible newer version.
 - pip and venv for the local development environment.
-- Docker for containerised execution (optional).
-- Kubernetes and kubectl for local orchestration (optional).
-- Trivy for manual container vulnerability scanning (optional).
+- Docker for containerised execution and monitoring infrastructure.
+- Kubernetes and kubectl for local orchestration.
+- Trivy for manual container vulnerability scanning.
+
+Docker, Kubernetes, and the monitoring infrastructure are not required for standalone Python execution.
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/claraplaferre/logsentinel.git
+
+cd logsentinel
+```
 
 ### Local Execution
 
@@ -167,10 +259,17 @@ From the project root, create and activate a Python virtual environment:
 
 ```bash
 python3 -m venv .venv
+
 source .venv/bin/activate
 ```
 
-Install the development dependencies:
+Install the runtime dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+For development, automated testing, and static security analysis, install:
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -185,16 +284,55 @@ python -m src.logsentinel.main --year 2026
 Or specify an input log file:
 
 ```bash
-python -m src.logsentinel.main --input data/security.log --year 2026
+python -m src.logsentinel.main \
+  --input data/security.log \
+  --year 2026
 ```
 
-The `--year` argument is required because traditional SSH syslog timestamps do not include a year. LogSentinel uses the supplied reference year to construct complete event timestamps and support reproducible analysis.
+The `--year` argument is required because traditional SSH syslog timestamps do not include a year.
+
+LogSentinel uses the supplied reference year to construct complete event timestamps and support reproducible analysis.
 
 Display available CLI options:
 
 ```bash
 python -m src.logsentinel.main --help
 ```
+
+### Display Application Metrics
+
+Metrics can be generated and displayed locally without deploying the monitoring infrastructure:
+
+```bash
+python -m src.logsentinel.main \
+  --year 2026 \
+  --show-metrics
+```
+
+This option displays the generated metrics in Prometheus exposition format.
+
+### Publish Application Metrics
+
+When Pushgateway is running, publish the generated metrics using:
+
+```bash
+python -m src.logsentinel.main \
+  --year 2026 \
+  --pushgateway http://localhost:9091
+```
+
+Both options can be combined:
+
+```bash
+python -m src.logsentinel.main \
+  --year 2026 \
+  --show-metrics \
+  --pushgateway http://localhost:9091
+```
+
+Without the `--pushgateway` argument, the application does not attempt to publish metrics over the network.
+
+---
 
 ## Example Output
 
@@ -227,13 +365,67 @@ Top source IPs:
   1 192.0.2.55
 ```
 
+When metrics publication is enabled and succeeds, the application additionally reports:
+
+```text
+Metrics published to Pushgateway.
+```
+
 Both detection rules are triggered by the included sample dataset.
 
 The same functional results have been validated through local Python execution, Docker, and Kubernetes.
 
+---
+
+## Dependency Management
+
+Runtime and development dependencies are managed separately.
+
+### Runtime Dependencies
+
+File: `requirements.txt`
+
+```text
+prometheus-client==0.26.0
+```
+
+The Prometheus Python Client provides the functionality required to generate, register, expose, and publish application metrics.
+
+### Development Dependencies
+
+File: `requirements-dev.txt`
+
+```text
+-r requirements.txt
+pytest==9.1.1
+bandit==1.9.4
+```
+
+Development dependencies include the runtime requirements together with automated testing and static security analysis tools.
+
+This separation prevents unnecessary development tools from being installed in the application runtime image.
+
+### Dependency Consistency
+
+Validate installed dependencies:
+
+```bash
+python -m pip check
+```
+
+Latest local validation on 2 December 2026:
+
+```text
+No broken requirements found.
+```
+
+Direct dependency versions are pinned. The project does not yet implement a complete dependency lockfile with hashes for all transitive dependencies.
+
+---
+
 ## Automated Testing
 
-LogSentinel uses **pytest** to validate parsing, detection, configuration, and CLI behaviour.
+LogSentinel uses **pytest** to validate parsing, detection, configuration, CLI behaviour, metrics instrumentation, and metrics publication.
 
 Run the test suite:
 
@@ -241,9 +433,11 @@ Run the test suite:
 python -m pytest -q
 ```
 
-**Current test results: 40 tests passing.**
+**Latest local test results: 63 tests passing.**
 
 The test suite covers:
+
+### Parser and Detection Testing
 
 - SSH authentication log parsing.
 - Invalid and malformed input handling.
@@ -252,11 +446,47 @@ The test suite covers:
 - SSH service and process identifier validation.
 - Port number validation.
 - Detection thresholds and sliding time windows.
+- Detection rule behaviour.
 - Configuration validation.
-- CLI execution and input handling.
-- Explicit reference year handling and CLI argument validation.
+
+### CLI Testing
+
+- Application execution.
+- Input file handling.
+- Explicit reference year handling.
+- CLI argument validation.
+- Optional metrics output.
+- Metrics generation during application execution.
+
+### Metrics Testing
+
+- Event processing metrics.
+- Successful and failed authentication metrics.
+- Security alert metrics.
+- Detection rule labels.
+- Processing duration metrics.
+- Empty dataset behaviour.
+- Independent metrics registries.
+- Successful and failed execution status.
+- Last successful execution timestamps.
+
+### Publisher and Monitoring Testing
+
+- Metrics publication through Pushgateway.
+- Successful metrics publication behaviour.
+- Failure status publication.
+- Network-related publication errors.
+- Missing input file handling.
+- Unexpected detection errors.
+- Failure reporting behaviour.
+
+External metrics publication is mocked in automated tests where appropriate, allowing the test suite to run without requiring a live monitoring infrastructure.
+
+Live Docker, Kubernetes, Prometheus, Pushgateway, and Grafana integration scenarios are validated separately through manual integration testing.
 
 Automated testing supports regression prevention and incremental application development.
+
+---
 
 ## DevSecOps and Continuous Integration
 
@@ -273,29 +503,29 @@ The CI pipeline runs on:
           Git Push / Pull Request
                      |
                      v
-             GitHub Actions
+               GitHub Actions
                      |
                      v
           Install Dev Dependencies
                      |
                      v
-             Automated Tests
-                 (pytest)
+              Automated Tests
+                  (pytest)
                      |
                      v
           Static Security Analysis
-                 (Bandit)
+                  (Bandit)
                      |
                      v
              Docker Image Build
                      |
                      v
          Container Vulnerability Report
-                 (Trivy)
+                  (Trivy)
                      |
                      v
-          Vulnerability Security Gate
-                 (Trivy)
+           Vulnerability Security Gate
+                  (Trivy)
                      |
               +------+------+
               |             |
@@ -307,7 +537,7 @@ The workflow uses:
 
 - Ubuntu (`ubuntu-latest`).
 - Python 3.11.
-- Version-pinned Python development dependencies.
+- Version-pinned direct Python dependencies.
 - pytest for automated testing.
 - Bandit for static application security testing.
 - Docker for container image builds.
@@ -325,13 +555,28 @@ Run the scan locally:
 python -m bandit -r src/
 ```
 
-The initial Bandit scan completed with no reported security findings.
+Latest local validation on 2 December 2026:
+
+| Validation | Result |
+| --- | ---: |
+| Lines of code scanned | 410 |
+| LOW findings | 0 |
+| MEDIUM findings | 0 |
+| HIGH findings | 0 |
+| Skipped lines | 0 |
+| Skipped files | 0 |
+
+```text
+No issues identified.
+```
 
 The CI workflow fails if Bandit reports security issues under its configured scanning policy.
 
+A successful static analysis scan does not guarantee that the application is free of security vulnerabilities.
+
 ### Container Vulnerability Scanning
 
-Trivy analyses the Docker image for known vulnerabilities in operating system packages and supported language dependencies.
+Trivy analyses Docker images for known vulnerabilities in operating system packages and supported language dependencies.
 
 Run a local vulnerability scan:
 
@@ -352,6 +597,7 @@ trivy image --scanners vuln \
 The CI pipeline implements two complementary Trivy scanning stages:
 
 1. **Vulnerability reporting:** Reports all detected HIGH and CRITICAL vulnerability findings, including those without an available fix.
+
 2. **Security enforcement:** Fails the CI workflow when fixable HIGH or CRITICAL vulnerability findings are detected.
 
 The security enforcement policy can be reproduced locally:
@@ -368,11 +614,15 @@ This approach maintains visibility of unresolved vulnerabilities while enforcing
 
 A successful security gate does not imply that the image is free of vulnerabilities.
 
+The automated security gate applies to the LogSentinel application image. External monitoring images are assessed separately.
+
+---
+
 ## Docker
 
 LogSentinel can be executed inside a Docker container, providing a consistent and isolated application environment.
 
-The Docker image uses **Python 3.14-slim** and includes the application source code and sample dataset.
+The Docker image uses **Python 3.14-slim** and includes the application source code, runtime dependencies, and sample dataset.
 
 ### Build the Image
 
@@ -387,6 +637,15 @@ docker run --rm logsentinel:dev \
   python -m src.logsentinel.main --year 2026
 ```
 
+### Display Metrics from Docker
+
+```bash
+docker run --rm logsentinel:dev \
+  python -m src.logsentinel.main \
+  --year 2026 \
+  --show-metrics
+```
+
 ### Container Security and Hardening
 
 The Docker image has been reviewed and hardened based on vulnerability findings identified through Trivy.
@@ -396,12 +655,16 @@ Implemented measures include:
 - Using a slim Python base image.
 - Updating the base image during builds.
 - Upgrading the affected `libzstd1` operating system package.
-- Removing pip from the final runtime filesystem because LogSentinel does not require external Python runtime dependencies.
+- Installing only the required Python runtime dependencies.
+- Removing pip from the final runtime filesystem after dependency installation.
 - Removing temporary APT package lists.
+- Avoiding pip package caching during installation.
 - Creating a dedicated non-root runtime user and group.
 - Using fixed UID and GID values for consistent Docker and Kubernetes execution.
 - Rebuilding and rescanning the image after remediation.
 - Validating application functionality after security-related changes.
+
+The removal of pip reduces the software present in the final runtime filesystem. Files removed in later Docker layers may still exist in earlier distributed image layers.
 
 ### Non-root Container Execution
 
@@ -464,13 +727,31 @@ The remaining HIGH severity findings did not have an available fix according to 
 
 A subsequent scan on 28 November 2026, following the implementation of non-root execution, also reported zero fixable HIGH or CRITICAL vulnerability findings.
 
-These figures represent package-level vulnerability findings, not necessarily unique CVEs. Results may change as base images, packages, and vulnerability databases evolve.
+### Monitoring Integration Security Validation
+
+After introducing the Prometheus Python Client and monitoring functionality, the LogSentinel image was rebuilt and rescanned on 2 December 2026.
+
+| Validation | Result |
+| --- | ---: |
+| Fixable HIGH findings | 0 |
+| Fixable CRITICAL findings | 0 |
+| Functional execution | Passed |
+| Metrics generation | Passed |
+| Kubernetes execution | Passed |
+
+The introduction of monitoring dependencies did not introduce detected fixable HIGH or CRITICAL vulnerabilities under the scanning policy used at the time.
+
+These figures represent package-level vulnerability findings, not necessarily unique CVEs.
+
+Results may change as base images, packages, and vulnerability databases evolve.
+
+---
 
 ## Kubernetes
 
 LogSentinel supports containerised batch execution on a local Kubernetes cluster.
 
-The application is deployed as a **Kubernetes Job** rather than a Deployment because it processes a finite log dataset, generates security alerts and summary reports, and terminates after execution.
+The application is deployed as a **Kubernetes Job** rather than a Deployment because it processes a finite log dataset, generates security alerts and summary reports, optionally publishes metrics, and terminates after execution.
 
 ### Validated Environment
 
@@ -484,30 +765,38 @@ The application is deployed as a **Kubernetes Job** rather than a Deployment bec
 ### Kubernetes Architecture
 
 ```text
-          Docker Image
-          logsentinel:dev
-                |
-                v
-        Kubernetes Cluster
-                |
-                v
-         Kubernetes Job
-         logsentinel-job
-                |
-                v
-               Pod <--------- ConfigMap
-                |             REFERENCE_YEAR
-                v
-       LogSentinel Container
-                |
-                v
-     Log Analysis and Detection
-                |
-                v
-       Alerts and CLI Report
-                |
-                v
-          Job Completed
+                 Docker Image
+                 logsentinel:dev
+                        |
+                        v
+                Kubernetes Cluster
+                        |
+                        v
+                 Kubernetes Job
+                 logsentinel-job
+                        |
+                        v
+                       Pod <--------- ConfigMap
+                        |             REFERENCE_YEAR
+                        |             PUSHGATEWAY_URL
+                        v
+               LogSentinel Container
+                        |
+                        v
+              Log Analysis and Detection
+                        |
+              +---------+---------+
+              |                   |
+              v                   v
+        Alerts and Report    Metrics Publication
+              |                   |
+              |                   v
+              |              Pushgateway
+              |                   |
+              +---------+---------+
+                        |
+                        v
+                  Job Completed
 ```
 
 **Manifests:**
@@ -521,7 +810,7 @@ The Kubernetes configuration defines:
 - The LogSentinel container image.
 - A local image availability policy.
 - The application execution command.
-- The reference year argument supplied through a ConfigMap.
+- Reference year and Pushgateway URL supplied through a ConfigMap.
 - CPU and memory requests and limits.
 - A restrictive container security context.
 - Disabled automatic Service Account token mounting.
@@ -538,6 +827,7 @@ docker build --pull -t logsentinel:dev .
 
 ```bash
 kubectl config current-context
+
 kubectl get nodes
 ```
 
@@ -573,14 +863,19 @@ docker save logsentinel:dev | \
 
 The node container name may differ depending on the local Kubernetes configuration.
 
+Repeat the image import after rebuilding LogSentinel to ensure that Kubernetes executes the updated image.
+
 This procedure is specific to the validated local environment. Other Kubernetes environments may require a different image-loading mechanism or an accessible container registry.
 
 ### Execute the Kubernetes Job
+
+The current Job manifest enables metrics publication. Ensure that the monitoring infrastructure described in the following sections is running before creating the Job.
 
 Apply the configuration before creating the Job:
 
 ```bash
 kubectl apply -f k8s/configmap.yaml
+
 kubectl apply -f k8s/job.yaml
 ```
 
@@ -588,6 +883,7 @@ Check the Job and Pod status:
 
 ```bash
 kubectl get jobs
+
 kubectl get pods
 ```
 
@@ -604,6 +900,16 @@ Retrieve the application output:
 kubectl logs job/logsentinel-job
 ```
 
+To execute the batch workload again, recreate the Job:
+
+```bash
+kubectl delete job logsentinel-job
+
+kubectl apply -f k8s/job.yaml
+```
+
+Deleting the Job also removes its associated Pod and locally accessible Pod logs. Preserve any required diagnostic output before deletion.
+
 ### Kubernetes Execution Results
 
 The local Kubernetes execution was successfully validated with the following results:
@@ -618,8 +924,10 @@ The local Kubernetes execution was successfully validated with the following res
 | Successful logins | 2 |
 | Security alerts | 2 |
 | Detection rules triggered | LS-001 and LS-002 |
+| Metrics publication | Successful |
+| Grafana visualisation | Validated |
 
-The results matched the output obtained through Docker execution.
+The functional results matched the output obtained through standalone Python and Docker execution.
 
 ### Kubernetes Resource Management
 
@@ -680,7 +988,7 @@ securityContext:
 
 These controls implement the principles of least privilege and defence in depth.
 
-The application does not require write access to its root filesystem because it reads log data and produces its results through standard output.
+The application does not require write access to its root filesystem because it reads log data, produces results through standard output, and publishes metrics over the network.
 
 Explicitly mounted writable volumes are not automatically made read-only by this setting.
 
@@ -692,7 +1000,7 @@ The Pod specification disables automatic Service Account token mounting:
 automountServiceAccountToken: false
 ```
 
-LogSentinel does not require Kubernetes API access to analyse authentication logs.
+LogSentinel does not require Kubernetes API access to analyse authentication logs or publish application metrics.
 
 Disabling automatic token mounting removes an unnecessary source of credentials from the container.
 
@@ -709,18 +1017,21 @@ Application configuration is separated from the Kubernetes Job through a ConfigM
 ```yaml
 apiVersion: v1
 kind: ConfigMap
-
 metadata:
   name: logsentinel-config
-
 data:
   REFERENCE_YEAR: "2026"
+  PUSHGATEWAY_URL: "http://host.docker.internal:9091"
 ```
 
-The Job retrieves the reference year through an environment variable:
+The Job retrieves these values through environment variables:
 
 ```yaml
-args: ["--year", "$(REFERENCE_YEAR)"]
+args:
+  - "--year"
+  - "$(REFERENCE_YEAR)"
+  - "--pushgateway"
+  - "$(PUSHGATEWAY_URL)"
 
 env:
   - name: REFERENCE_YEAR
@@ -728,27 +1039,30 @@ env:
       configMapKeyRef:
         name: logsentinel-config
         key: REFERENCE_YEAR
+
+  - name: PUSHGATEWAY_URL
+    valueFrom:
+      configMapKeyRef:
+        name: logsentinel-config
+        key: PUSHGATEWAY_URL
 ```
 
-Kubernetes expands the environment variable into the existing CLI argument.
+Kubernetes expands the environment variables into the existing CLI arguments.
 
 ```text
-       Kubernetes ConfigMap
-       REFERENCE_YEAR: 2026
-                 |
-                 v
-         configMapKeyRef
-                 |
-                 v
-     Container Environment Variable
-       REFERENCE_YEAR=2026
-                 |
-                 v
-          CLI Argument
-           --year 2026
-                 |
-                 v
-            LogSentinel
+              Kubernetes ConfigMap
+                        |
+                        v
+                configMapKeyRef
+                        |
+                        v
+            Container Environment Variables
+                        |
+                        v
+                   CLI Arguments
+                        |
+                        v
+                    LogSentinel
 ```
 
 This approach provides:
@@ -758,6 +1072,7 @@ This approach provides:
 - Configuration changes without rebuilding the Docker image.
 - Compatibility with the existing Python CLI.
 - Improved deployment maintainability.
+- Configurable monitoring infrastructure endpoints.
 
 Changes to ConfigMap-backed environment variables require a new container execution. For LogSentinel, this is achieved by recreating the Job.
 
@@ -773,63 +1088,13 @@ Configuration behaviour was manually validated on 29 November 2026 through posit
 | Negative configuration test | invalid | Job failed and rejected the invalid argument |
 | Configuration recovery test | 2026 | Job completed successfully and restored expected results |
 
-#### Negative Configuration Test
+These tests demonstrated external configuration injection, fail-fast input validation, and configuration recovery.
 
-The active ConfigMap was temporarily modified without changing the repository manifest:
+The original negative test used a non-integer reference year and produced an argparse validation error.
 
-```bash
-kubectl patch configmap logsentinel-config \
-  --type merge \
-  -p '{"data":{"REFERENCE_YEAR":"invalid"}}'
-```
+A further monitoring-aware configuration failure test was performed on 2 December 2026 using an out-of-range integer reference year.
 
-The Job was recreated using the same container image and Job manifest.
-
-```bash
-kubectl delete job logsentinel-job
-kubectl apply -f k8s/job.yaml
-
-kubectl wait --for=condition=failed \
-  job/logsentinel-job --timeout=120s
-```
-
-Observed application error:
-
-```text
-python -m src.logsentinel.main: error:
-argument --year: invalid int value: 'invalid'
-```
-
-The Pod entered the `Error` state with zero container restarts.
-
-This demonstrated that the application received the external configuration and rejected the invalid parameter before processing the dataset.
-
-#### Configuration Recovery Test
-
-The original configuration was restored from the repository manifest:
-
-```bash
-kubectl apply -f k8s/configmap.yaml
-
-kubectl delete job logsentinel-job
-kubectl apply -f k8s/job.yaml
-
-kubectl wait --for=condition=complete \
-  job/logsentinel-job --timeout=120s
-
-kubectl logs job/logsentinel-job
-```
-
-The application successfully recovered and produced the original functional results:
-
-- 15 processed events.
-- 13 failed logins.
-- 2 successful logins.
-- 2 security alerts.
-
-All three configuration tests were completed without modifying the Python application, rebuilding the container image, or changing the Job manifest.
-
-These tests demonstrate external configuration injection, fail-fast input validation, and configuration recovery.
+The monitoring-aware failure and recovery procedure is documented in the End-to-End Validation section.
 
 ### Runtime Security Validation
 
@@ -940,15 +1205,1421 @@ This confirmed that the standard Service Account credential mount was absent.
 
 The temporary diagnostic Pod was removed after completing the tests.
 
-The original LogSentinel Job remained successfully completed, with zero container restarts and the expected application output.
-
 These checks validate the runtime restrictions of an equivalent diagnostic container in the local Kubernetes environment. They do not directly inspect the already terminated LogSentinel application process.
+
+Following the monitoring integration, the deployed Job specification was inspected again to confirm that the previously implemented security controls remained configured.
 
 The validation demonstrates the effective application of the tested security controls but does not constitute a comprehensive security audit or production security certification.
 
-### Cleanup
+---
 
-Remove the Kubernetes Job and its associated Pod:
+## Monitoring and Observability
+
+LogSentinel integrates an observability infrastructure based on Prometheus, Pushgateway, and Grafana.
+
+The monitoring system provides visibility into both security detection results and application execution behaviour.
+
+### Monitoring Architecture
+
+```text
++--------------------------------------------------+
+|          Kubernetes — Docker Desktop             |
+|                                                  |
+|               LogSentinel Job                    |
+|                      |                           |
+|              Python Metrics Client               |
+|                      |                           |
++----------------------|---------------------------+
+                       |
+                       | HTTP metrics publication
+                       | host.docker.internal:9091
+                       v
++--------------------------------------------------+
+|          Docker Monitoring Network               |
+|                                                  |
+|                 Pushgateway                      |
+|                      |                           |
+|                      | Metrics scraped           |
+|                      | every 15 seconds          |
+|                      v                           |
+|                  Prometheus                      |
+|                      |                           |
+|                      | PromQL                    |
+|                      v                           |
+|                    Grafana                       |
+|                                                  |
++--------------------------------------------------+
+```
+
+The arrows represent the direction of metrics data flow.
+
+Prometheus initiates scrape requests to Pushgateway, while Grafana queries Prometheus to retrieve metrics.
+
+### Architectural Decision: Pushgateway for Batch Workloads
+
+Prometheus normally collects metrics by periodically scraping HTTP endpoints exposed by running applications.
+
+LogSentinel is a short-lived batch application rather than a continuously running service.
+
+A Kubernetes Job may terminate before Prometheus has an opportunity to scrape an application endpoint.
+
+Pushgateway addresses this limitation by providing an intermediate endpoint where batch applications can publish their metrics before terminating.
+
+The resulting workflow is:
+
+1. LogSentinel processes a finite dataset.
+2. The application generates security alerts and operational metrics.
+3. Metrics are published to Pushgateway.
+4. The Kubernetes Job terminates.
+5. Prometheus continues scraping the metrics exposed by Pushgateway.
+6. Grafana queries Prometheus and visualises the collected metrics.
+
+Pushgateway is used for service-level batch metrics, not as a general-purpose event database.
+
+### Metrics Design
+
+The application generates metrics using the Prometheus Python Client.
+
+**Module:** `src/logsentinel/metrics.py`
+
+The implementation uses an independent `CollectorRegistry` to isolate application-specific metrics from unrelated default process metrics.
+
+All current application metrics use the Gauge metric type because they represent the results or status of the latest batch execution rather than continuously increasing cumulative counters.
+
+### Application Metrics
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| logsentinel_events_processed | Gauge | Events processed during the last successful execution |
+| logsentinel_failed_logins | Gauge | Failed authentication attempts |
+| logsentinel_successful_logins | Gauge | Successful authentication attempts |
+| logsentinel_alerts_generated | Gauge | Total security alerts generated |
+| logsentinel_alerts_by_rule | Gauge | Security alerts grouped by detection rule |
+| logsentinel_processing_duration_seconds | Gauge | Application processing duration in seconds |
+| logsentinel_last_run_success | Gauge | Latest reported execution status |
+| logsentinel_last_success_timestamp_seconds | Gauge | Unix timestamp of the last successful execution |
+
+The application exposes eight metric names and nine time series for the current two-rule configuration.
+
+The additional time series is generated by the detection rule label.
+
+### Metric Labels
+
+The alert metric uses a bounded detection rule label:
+
+```text
+logsentinel_alerts_by_rule{rule_id="LS-001"}
+logsentinel_alerts_by_rule{rule_id="LS-002"}
+```
+
+Metrics are published under a stable Pushgateway grouping key:
+
+```text
+job="logsentinel"
+```
+
+Usernames, source IP addresses, Pod identifiers, and individual event identifiers are not used as metric labels.
+
+This design reduces unnecessary metric cardinality and avoids exposing individual authentication records through the monitoring system.
+
+### Example Metrics
+
+The included sample dataset generates:
+
+```text
+logsentinel_events_processed 15
+logsentinel_failed_logins 13
+logsentinel_successful_logins 2
+logsentinel_alerts_generated 2
+
+logsentinel_alerts_by_rule{rule_id="LS-001"} 1
+logsentinel_alerts_by_rule{rule_id="LS-002"} 1
+
+logsentinel_last_run_success 1
+```
+
+Processing duration and last successful execution timestamp are generated dynamically.
+
+### Execution Timing
+
+Application processing duration is measured using Python's monotonic performance timer:
+
+```python
+time.perf_counter()
+```
+
+The measured duration includes log loading, detection, and report generation.
+
+It does not represent the complete Kubernetes Job duration and excludes container startup, scheduling, and metrics publication.
+
+Successful execution timestamps are generated using:
+
+```python
+time.time()
+```
+
+This timestamp allows Prometheus to calculate the elapsed time since the last successful application execution.
+
+---
+
+## Pushgateway Integration
+
+Pushgateway receives metrics generated by the batch application.
+
+**Module:** `src/logsentinel/publisher.py`
+
+The publisher uses the Prometheus Python Client to communicate with Pushgateway.
+
+### Successful Execution
+
+Successful executions publish the complete application metrics registry using:
+
+```python
+push_to_gateway()
+```
+
+The publication uses a stable grouping key and a five-second request timeout.
+
+A successful publication replaces the metrics associated with the existing LogSentinel grouping key.
+
+This prevents the creation of separate metric groups for every short-lived Kubernetes Pod.
+
+### Failed Execution
+
+Supported application failure scenarios publish an execution failure status using:
+
+```python
+pushadd_to_gateway()
+```
+
+The failure registry contains:
+
+```text
+logsentinel_last_run_success 0
+```
+
+This updates the execution status without replacing the other metrics from the last successful execution.
+
+The following values remain available while Pushgateway retains the existing metric group:
+
+- Previously processed event count.
+- Previous successful and failed login counts.
+- Previously generated alerts.
+- Previous successful processing duration.
+- Last successful execution timestamp.
+
+This approach distinguishes the latest reported execution status from the results of the last successful analysis.
+
+### Publication Failure Handling
+
+If the application successfully processes the dataset but encounters a supported network-related metrics publication error, it reports the error and exits with a non-zero status.
+
+The application does not automatically classify a successful analysis as a failed analysis solely because metrics publication failed.
+
+If Pushgateway is unavailable, the application cannot reliably update the remote execution status.
+
+The monitoring infrastructure therefore also exposes scrape availability and metric freshness information.
+
+### Metric Lifecycle
+
+Pushgateway retains published metrics after the originating application terminates.
+
+The current Pushgateway deployment stores metrics in memory and does not configure persistent storage.
+
+Consequently:
+
+- Metrics remain available after normal LogSentinel Job completion.
+- Metrics may become stale when no new execution occurs.
+- Metrics are lost when the Pushgateway process is restarted.
+- LogSentinel must publish a new set of metrics after a Pushgateway restart.
+
+Pushgateway does not automatically expire the LogSentinel metric group.
+
+The group should be explicitly removed when the monitored batch service is permanently decommissioned.
+
+---
+
+## Prometheus
+
+Prometheus collects and stores metrics exposed by Pushgateway.
+
+It also monitors its own scrape endpoint.
+
+**Configuration:** `monitoring/prometheus/prometheus.yml`
+
+```yaml
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "pushgateway"
+    honor_labels: true
+    static_configs:
+      - targets: ["logsentinel-pushgateway:9091"]
+```
+
+### Scrape Configuration
+
+| Parameter | Value |
+| --- | --- |
+| Scrape interval | 15 seconds |
+| Evaluation interval | 15 seconds |
+| Prometheus target | localhost:9090 |
+| Pushgateway target | logsentinel-pushgateway:9091 |
+| Pushgateway honor_labels | true |
+
+The `honor_labels` configuration preserves the job labels supplied by Pushgateway, allowing application metrics to retain:
+
+```text
+job="logsentinel"
+```
+
+### Time-Series Storage
+
+Prometheus uses a dedicated Docker volume:
+
+```text
+logsentinel-prometheus-data
+```
+
+The configured storage settings are:
+
+| Parameter | Value |
+| --- | --- |
+| Storage path | /prometheus |
+| Time-based retention | 7 days |
+| Size-based retention | 500 MB |
+
+The retention size is a storage management setting rather than a strict filesystem quota.
+
+The persistent volume configuration has been inspected and validated. A dedicated historical data persistence test across container replacement has not yet been performed.
+
+### Prometheus Health Validation
+
+Check the Prometheus health endpoint:
+
+```bash
+curl -f http://localhost:9090/-/healthy
+```
+
+Check readiness:
+
+```bash
+curl -f http://localhost:9090/-/ready
+```
+
+Inspect configured scrape targets:
+
+```text
+http://localhost:9090/targets
+```
+
+Both Prometheus and Pushgateway scrape targets were observed in the UP state during successful integration testing.
+
+---
+
+## PromQL Queries
+
+PromQL is used to retrieve, aggregate, and analyse application metrics.
+
+The following queries have been validated against the local Prometheus instance.
+
+### Total Processed Events
+
+```promql
+logsentinel_events_processed{job="logsentinel"}
+```
+
+Expected sample result:
+
+```text
+15
+```
+
+### Failed Authentication Attempts
+
+```promql
+logsentinel_failed_logins{job="logsentinel"}
+```
+
+Expected sample result:
+
+```text
+13
+```
+
+### Successful Authentication Attempts
+
+```promql
+logsentinel_successful_logins{job="logsentinel"}
+```
+
+Expected sample result:
+
+```text
+2
+```
+
+### Failed Authentication Rate
+
+```promql
+100 * (
+  logsentinel_failed_logins{job="logsentinel"}
+  /
+  clamp_min(
+    logsentinel_events_processed{job="logsentinel"},
+    1
+  )
+)
+```
+
+Expected sample result:
+
+```text
+86.67%
+```
+
+The `clamp_min()` function prevents division by zero for an existing empty-batch metric.
+
+An empty batch is represented as a zero-percent failed authentication rate by convention.
+
+Absent metrics remain a separate condition and should not be interpreted as a zero-percent failure rate.
+
+### Total Security Alerts
+
+```promql
+logsentinel_alerts_generated{job="logsentinel"}
+```
+
+Expected sample result:
+
+```text
+2
+```
+
+### Alerts by Detection Rule
+
+```promql
+logsentinel_alerts_by_rule{job="logsentinel"}
+```
+
+Expected sample result:
+
+```text
+LS-001: 1
+LS-002: 1
+```
+
+### Aggregate Alerts by Job
+
+```promql
+sum by (job) (
+  logsentinel_alerts_by_rule{job="logsentinel"}
+)
+```
+
+Expected sample result:
+
+```text
+2
+```
+
+### Processing Duration
+
+```promql
+logsentinel_processing_duration_seconds{job="logsentinel"}
+```
+
+The result represents the measured processing duration of the last successful batch execution.
+
+### Last Execution Status
+
+```promql
+logsentinel_last_run_success{job="logsentinel"}
+```
+
+| Value | Meaning |
+| --- | --- |
+| 1 | Successful execution reported |
+| 0 | Failed execution reported |
+| Absent | No current execution status available |
+
+### Time Since Last Successful Execution
+
+```promql
+time() -
+logsentinel_last_success_timestamp_seconds{job="logsentinel"}
+```
+
+The result represents the elapsed time in seconds since the last successful application execution.
+
+This metric helps distinguish recent execution results from potentially stale metrics.
+
+### Prometheus Availability
+
+```promql
+up{job="prometheus"}
+```
+
+### Pushgateway Availability
+
+```promql
+up{job="pushgateway"}
+```
+
+| Value | Meaning |
+| --- | --- |
+| 1 | Scrape successful |
+| 0 | Scrape failed |
+
+These metrics represent scrape availability from the perspective of Prometheus.
+
+Prometheus self-monitoring is not an independent external availability check.
+
+### Time-Series Interpretation
+
+LogSentinel publishes the results of individual batch executions as Gauges.
+
+Prometheus repeatedly scrapes these values between application executions.
+
+A constant value of 15 processed events over multiple scrape intervals does not indicate that 15 new events were processed during every interval.
+
+The current metrics should not be interpreted as cumulative event counters or used directly to calculate event throughput.
+
+---
+
+## Grafana
+
+Grafana provides a visual interface for analysing LogSentinel security metrics, operational metrics, and monitoring infrastructure health.
+
+### Dashboard
+
+**Dashboard name:**
+
+```text
+LogSentinel — Security & Observability
+```
+
+The dashboard contains 12 panels covering three main observability areas:
+
+- Security monitoring.
+- Application execution monitoring.
+- Monitoring infrastructure health.
+
+### Dashboard Panels
+
+| Panel | Visualisation | Purpose |
+| --- | --- | --- |
+| Total Events Processed | Stat | Display processed events |
+| Failed Login Attempts | Stat | Display failed authentication attempts |
+| Successful Login Attempts | Stat | Display successful authentication attempts |
+| Failed Login Rate | Gauge | Display the proportion of failed logins |
+| Total Security Alerts | Stat | Display generated security alerts |
+| Alerts by Detection Rule | Bar gauge | Compare detection rule results |
+| Events Over Time | Time series | Visualise sampled batch event counts |
+| Last Execution Status | Stat | Display reported success or failure |
+| Processing Duration | Stat | Display batch processing duration |
+| Time Since Last Successful Run | Stat | Monitor execution freshness |
+| Prometheus Availability | Stat | Display Prometheus scrape availability |
+| Pushgateway Availability | Stat | Display Pushgateway scrape availability |
+
+### Expected Dashboard Results
+
+Using the included sample dataset:
+
+| Metric | Expected result |
+| --- | --- |
+| Total events | 15 |
+| Failed logins | 13 |
+| Successful logins | 2 |
+| Failed login rate | 86.7% |
+| Security alerts | 2 |
+| LS-001 alerts | 1 |
+| LS-002 alerts | 1 |
+| Last execution status | SUCCESS |
+| Processing duration | Dynamic |
+| Time since last successful run | Dynamic |
+| Prometheus availability | UP |
+| Pushgateway availability | UP |
+
+The failed login rate is a descriptive metric rather than a calibrated security risk score.
+
+Processing duration measurements have not been used to establish performance benchmarks.
+
+### Dashboard Provisioning
+
+Grafana is configured through version-controlled provisioning files rather than requiring manual dashboard creation.
+
+```text
+monitoring/grafana/
+├── dashboards/
+│   └── logsentinel-dashboard.json
+└── provisioning/
+    ├── dashboards/
+    │   └── logsentinel.yml
+    └── datasources/
+        └── prometheus.yml
+```
+
+### Prometheus Data Source Provisioning
+
+File:
+
+```text
+monitoring/grafana/provisioning/datasources/prometheus.yml
+```
+
+```yaml
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: logsentinel-prometheus
+    access: proxy
+    url: http://logsentinel-prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: "15s"
+```
+
+The data source uses a stable UID to ensure that the provisioned dashboard can reference the correct Prometheus instance.
+
+### Dashboard Provider Configuration
+
+File:
+
+```text
+monitoring/grafana/provisioning/dashboards/logsentinel.yml
+```
+
+```yaml
+apiVersion: 1
+
+providers:
+  - name: logsentinel
+    orgId: 1
+    folder: LogSentinel
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+```
+
+### Dashboard Configuration
+
+File:
+
+```text
+monitoring/grafana/dashboards/logsentinel-dashboard.json
+```
+
+The dashboard is stored using Grafana's V2 Resource JSON format.
+
+Environment-specific metadata was removed and data source references were normalised to use the stable Prometheus data source UID.
+
+### Provisioning Validation
+
+A separate Grafana container was deployed with a newly created data volume to validate automatic provisioning.
+
+The following results were observed:
+
+- Grafana started successfully.
+- The Grafana health endpoint returned HTTP 200.
+- The Prometheus data source was provisioned automatically.
+- The LogSentinel dashboard was provisioned automatically.
+- All 12 dashboard panels were available.
+- Security metrics were displayed correctly.
+- Operational metrics were displayed correctly.
+- Monitoring infrastructure scrape status was displayed correctly.
+
+The original manually configured Grafana container was stopped and retained as a local backup.
+
+The provisioned Grafana instance became the primary monitoring interface.
+
+This validation demonstrates reproducible Grafana configuration using the existing Prometheus and Pushgateway infrastructure.
+
+A complete clean deployment of the entire monitoring stack has not yet been independently validated.
+
+---
+
+## Reproducible Monitoring Deployment
+
+The monitoring infrastructure is deployed using Docker containers connected to a dedicated Docker network.
+
+All monitoring images are pinned by SHA-256 digest to identify the exact image artifacts used during validation.
+
+### Validated Monitoring Components
+
+| Component | Version | Host port |
+| --- | --- | --- |
+| Pushgateway | 1.11.5 | 9091 |
+| Prometheus | 3.16.0 | 9090 |
+| Grafana | 13.3.2 | 3001 |
+
+The following commands describe a fresh local deployment from the project root.
+
+If containers or volumes with the same names already exist, inspect the existing resources before recreating them.
+
+### Step 1 — Create the Docker Network
+
+```bash
+docker network create logsentinel-monitoring
+```
+
+This network allows the monitoring containers to communicate using Docker container names.
+
+### Step 2 — Deploy Pushgateway
+
+```bash
+docker run -d \
+  --name logsentinel-pushgateway \
+  --network logsentinel-monitoring \
+  -p 127.0.0.1:9091:9091 \
+  prom/pushgateway@sha256:7332ee96119c0b927a3e64971189d884718939b6102c3e9e047bc11e83715d6f
+```
+
+Validate Pushgateway availability:
+
+```bash
+curl -f http://localhost:9091/-/healthy
+```
+
+Pushgateway is accessible at:
+
+```text
+http://localhost:9091
+```
+
+### Step 3 — Create the Prometheus Volume
+
+```bash
+docker volume create logsentinel-prometheus-data
+```
+
+### Step 4 — Deploy Prometheus
+
+```bash
+docker run -d \
+  --name logsentinel-prometheus \
+  --network logsentinel-monitoring \
+  -p 127.0.0.1:9090:9090 \
+  -v "$PWD/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+  -v logsentinel-prometheus-data:/prometheus \
+  prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/prometheus \
+  --storage.tsdb.retention.time=7d \
+  --storage.tsdb.retention.size=500MB
+```
+
+Validate Prometheus configuration:
+
+```bash
+docker exec logsentinel-prometheus \
+  promtool check config /etc/prometheus/prometheus.yml
+```
+
+Validate Prometheus readiness:
+
+```bash
+curl -f http://localhost:9090/-/ready
+```
+
+Prometheus is accessible at:
+
+```text
+http://localhost:9090
+```
+
+### Step 5 — Create the Grafana Volume
+
+```bash
+docker volume create logsentinel-grafana-test-data
+```
+
+The volume and container names retain the original provisioning validation naming convention.
+
+### Step 6 — Deploy Grafana
+
+```bash
+docker run -d \
+  --name logsentinel-grafana-test \
+  --network logsentinel-monitoring \
+  -p 127.0.0.1:3001:3000 \
+  -v logsentinel-grafana-test-data:/var/lib/grafana \
+  -v "$PWD/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro" \
+  -v "$PWD/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro" \
+  grafana/grafana@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+```
+
+Grafana may require additional startup time during its initial database migrations.
+
+Validate Grafana health:
+
+```bash
+curl -f http://localhost:3001/api/health
+```
+
+Grafana is accessible at:
+
+```text
+http://localhost:3001
+```
+
+Complete the initial administrator login and change the default administrator password immediately.
+
+Do not store Grafana passwords, access tokens, or other credentials in the repository.
+
+The dashboard is automatically available in the `LogSentinel` folder.
+
+### Step 7 — Verify the Monitoring Containers
+
+```bash
+docker ps --format \
+  "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+```
+
+Expected monitoring services:
+
+```text
+logsentinel-pushgateway
+logsentinel-prometheus
+logsentinel-grafana-test
+```
+
+Verify Docker network membership:
+
+```bash
+docker network inspect logsentinel-monitoring \
+  --format '{{range .Containers}}{{.Name}}{{"\n"}}{{end}}'
+```
+
+All three monitoring containers should belong to the same Docker network.
+
+### Step 8 — Publish Sample Metrics
+
+From the activated Python virtual environment:
+
+```bash
+python -m src.logsentinel.main \
+  --year 2026 \
+  --pushgateway http://localhost:9091
+```
+
+Wait for at least one Prometheus scrape interval.
+
+Open the Prometheus query interface:
+
+```text
+http://localhost:9090
+```
+
+Execute:
+
+```promql
+logsentinel_events_processed{job="logsentinel"}
+```
+
+Expected result:
+
+```text
+15
+```
+
+Open Grafana and verify that the provisioned dashboard displays the expected sample metrics.
+
+### Storage and Configuration Mounts
+
+| Component | Storage or configuration | Access |
+| --- | --- | --- |
+| Pushgateway | In-memory metrics | No persistent volume |
+| Prometheus | /prometheus | Read-write volume |
+| Prometheus | /etc/prometheus/prometheus.yml | Read-only configuration |
+| Grafana | /var/lib/grafana | Read-write volume |
+| Grafana | /etc/grafana/provisioning | Read-only configuration |
+| Grafana | /var/lib/grafana/dashboards | Read-only dashboard files |
+
+This design separates persistent application data from version-controlled configuration.
+
+Read-only configuration mounts prevent the containers from modifying the corresponding mounted files.
+
+### Local Network Exposure
+
+All monitoring services are published on the host loopback interface:
+
+```text
+127.0.0.1
+```
+
+| Service | Local endpoint |
+| --- | --- |
+| Pushgateway | http://localhost:9091 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3001 |
+
+This reduces direct external exposure compared with publishing the ports on all host interfaces.
+
+The Docker monitoring network is not configured as an internal-only network.
+
+Loopback port bindings do not provide complete network isolation, authentication, or protection against other local processes and containers.
+
+---
+
+## Kubernetes Monitoring Integration
+
+The monitoring infrastructure runs in Docker containers outside the local Kubernetes cluster.
+
+LogSentinel runs inside Kubernetes as a batch Job.
+
+### Cross-Environment Connectivity
+
+The Kubernetes Job uses:
+
+```text
+http://host.docker.internal:9091
+```
+
+This endpoint allows the application to reach the Pushgateway service exposed through Docker Desktop.
+
+Connectivity was validated from a temporary Kubernetes Pod before integrating the monitoring configuration into the production-like local Job manifest.
+
+The temporary connectivity test used Python's standard HTTP client to access the Pushgateway health endpoint.
+
+Observed response:
+
+```text
+OK
+```
+
+The diagnostic Pod was removed after completing the connectivity test.
+
+This networking approach is specific to the validated Docker Desktop environment.
+
+Other Kubernetes environments may require an internal Kubernetes Service, a different gateway address, or a separately configured monitoring endpoint.
+
+### Execute the Monitoring-Enabled Job
+
+Ensure that Pushgateway, Prometheus, and Grafana are running.
+
+Build the current application image:
+
+```bash
+docker build -t logsentinel:dev .
+```
+
+Import the image into the Kubernetes node:
+
+```bash
+docker save logsentinel:dev | \
+  docker exec -i desktop-control-plane \
+  ctr -n k8s.io images import -
+```
+
+Apply the configuration:
+
+```bash
+kubectl apply -f k8s/configmap.yaml
+```
+
+If an earlier Job exists, remove it before creating a new execution:
+
+```bash
+kubectl delete job logsentinel-job --ignore-not-found
+```
+
+Create the Job:
+
+```bash
+kubectl apply -f k8s/job.yaml
+```
+
+Wait for completion:
+
+```bash
+kubectl wait --for=condition=complete \
+  job/logsentinel-job --timeout=120s
+```
+
+Inspect the application output:
+
+```bash
+kubectl logs job/logsentinel-job
+```
+
+Expected final output:
+
+```text
+Metrics published to Pushgateway.
+```
+
+Wait for Prometheus to scrape the updated metrics and verify the results in Grafana.
+
+### Kubernetes Security Preservation
+
+Following monitoring integration, the deployed Job specification was inspected to verify that the previously implemented security controls remained configured.
+
+```bash
+kubectl get job logsentinel-job \
+  -o jsonpath='{.spec.template.spec.containers[0].securityContext}'
+```
+
+Verify Service Account token configuration:
+
+```bash
+kubectl get job logsentinel-job \
+  -o jsonpath='{.spec.template.spec.automountServiceAccountToken}'
+```
+
+The following controls remained configured:
+
+- Non-root execution.
+- UID 10001.
+- GID 10001.
+- Disabled privilege escalation.
+- Read-only root filesystem.
+- All Linux capabilities dropped.
+- RuntimeDefault Seccomp profile.
+- Disabled automatic Service Account token mounting.
+
+The monitoring functionality operates without requiring additional Kubernetes API permissions or write access to the application root filesystem.
+
+---
+
+## End-to-End Validation
+
+The complete monitoring workflow was manually validated through successful execution, controlled failure, and recovery scenarios.
+
+### Validation Scope
+
+```text
+LogSentinel
+    |
+    v
+Kubernetes Job
+    |
+    v
+Pushgateway
+    |
+    v
+Prometheus
+    |
+    v
+Grafana
+```
+
+The validation included application functionality, metrics publication, monitoring infrastructure behaviour, and preservation of the Kubernetes security configuration.
+
+### Scenario 1 — Successful Application Execution
+
+LogSentinel was executed with the included sample dataset.
+
+Observed results:
+
+| Validation | Result |
+| --- | --- |
+| Application execution | Successful |
+| Processed events | 15 |
+| Failed logins | 13 |
+| Successful logins | 2 |
+| Security alerts | 2 |
+| Metrics publication | Successful |
+| Grafana execution status | SUCCESS |
+| Prometheus scrape availability | UP |
+| Pushgateway scrape availability | UP |
+
+### Scenario 2 — Controlled CLI Failure
+
+A nonexistent input file was supplied to the application:
+
+```bash
+python -m src.logsentinel.main \
+  --input data/nonexistent.log \
+  --year 2026 \
+  --pushgateway http://localhost:9091
+```
+
+Observed behaviour:
+
+- The invalid input was rejected.
+- The application exited with a non-zero status.
+- The failure status was published to Pushgateway.
+- Grafana displayed FAILED.
+- Previous successful event and alert metrics remained available.
+- The previous successful processing duration remained available.
+- The last successful execution timestamp was preserved.
+- Monitoring infrastructure scrape targets remained UP.
+
+### Scenario 3 — CLI Recovery
+
+The application was executed again with the valid sample dataset.
+
+Observed behaviour:
+
+- Application execution succeeded.
+- Full metrics were published.
+- Grafana returned to SUCCESS.
+- Processing duration was updated.
+- The last successful execution timestamp was updated.
+- The expected security detection results were restored.
+
+### Scenario 4 — Monitoring Infrastructure Failure
+
+Pushgateway was temporarily stopped:
+
+```bash
+docker stop logsentinel-pushgateway
+```
+
+After the following Prometheus scrape intervals, the dashboard showed:
+
+- Prometheus scrape availability remained UP.
+- Pushgateway scrape availability changed to DOWN.
+- Current application metrics became unavailable.
+- Previously collected historical Prometheus samples remained visible.
+
+The absence of current application metrics was distinguishable from a successful zero-event execution.
+
+The execution status panel displayed No data, although its colour presentation requires further refinement to avoid a potentially misleading green appearance.
+
+### Scenario 5 — Monitoring Infrastructure Recovery
+
+Pushgateway was restarted:
+
+```bash
+docker start logsentinel-pushgateway
+```
+
+Because the current Pushgateway deployment stores metrics in memory, the application was executed again to republish the metrics:
+
+```bash
+python -m src.logsentinel.main \
+  --year 2026 \
+  --pushgateway http://localhost:9091
+```
+
+Observed behaviour:
+
+- Pushgateway scrape availability returned to UP.
+- Application metrics became available again.
+- Grafana displayed the expected security metrics.
+- Execution status returned to SUCCESS.
+
+This recovery procedure was performed manually.
+
+### Scenario 6 — Kubernetes Monitoring Failure
+
+On 2 December 2026, a controlled failure was introduced by temporarily modifying the active ConfigMap.
+
+The repository manifest was not modified.
+
+```bash
+kubectl patch configmap logsentinel-config \
+  --type merge \
+  -p '{"data":{"REFERENCE_YEAR":"0"}}'
+```
+
+Verify the modified value:
+
+```bash
+kubectl get configmap logsentinel-config \
+  -o jsonpath='{.data.REFERENCE_YEAR}'
+```
+
+Expected result:
+
+```text
+0
+```
+
+Recreate the Job:
+
+```bash
+kubectl delete job logsentinel-job
+
+kubectl apply -f k8s/job.yaml
+```
+
+Wait for the expected failure:
+
+```bash
+kubectl wait --for=condition=failed \
+  job/logsentinel-job --timeout=120s
+```
+
+Inspect the Job and Pod:
+
+```bash
+kubectl get jobs
+
+kubectl get pods
+
+kubectl logs job/logsentinel-job
+```
+
+Observed application error:
+
+```text
+--year must be between 1 and 9999
+```
+
+Observed results:
+
+| Validation | Result |
+| --- | --- |
+| Reference year | 0 |
+| Job status | Failed |
+| Job completions | 0/1 |
+| Pod status | Error |
+| Container restarts | 0 |
+| Application exit code | 2 |
+| Grafana execution status | FAILED |
+| Previous successful metrics | Preserved |
+| Last successful timestamp | Preserved |
+| Prometheus scrape availability | UP |
+| Pushgateway scrape availability | UP |
+
+This demonstrated that an application configuration failure could be observed through the monitoring infrastructure without losing the previous successful analysis results.
+
+### Scenario 7 — Kubernetes Monitoring Recovery
+
+Restore the valid configuration:
+
+```bash
+kubectl apply -f k8s/configmap.yaml
+```
+
+Verify the restored value:
+
+```bash
+kubectl get configmap logsentinel-config \
+  -o jsonpath='{.data.REFERENCE_YEAR}'
+```
+
+Expected result:
+
+```text
+2026
+```
+
+If the live ConfigMap still contains the temporary invalid value, restore it explicitly:
+
+```bash
+kubectl patch configmap logsentinel-config \
+  --type merge \
+  -p '{"data":{"REFERENCE_YEAR":"2026"}}'
+```
+
+Recreate the Job:
+
+```bash
+kubectl delete job logsentinel-job
+
+kubectl apply -f k8s/job.yaml
+```
+
+Wait for successful completion:
+
+```bash
+kubectl wait --for=condition=complete \
+  job/logsentinel-job --timeout=120s
+```
+
+Retrieve the application output:
+
+```bash
+kubectl logs job/logsentinel-job
+```
+
+Observed results:
+
+| Validation | Result |
+| --- | --- |
+| Reference year | 2026 |
+| Job status | Complete |
+| Job completions | 1/1 |
+| Pod status | Completed |
+| Container restarts | 0 |
+| Job duration | 14 seconds |
+| Total processed events | 15 |
+| Failed logins | 13 |
+| Successful logins | 2 |
+| Security alerts | 2 |
+| Metrics publication | Successful |
+| Grafana execution status | SUCCESS |
+
+The recovery was completed without modifying the Python application, rebuilding the container image, or changing the Job manifest.
+
+The recorded Job duration represents a single execution and is not a performance benchmark.
+
+### Validated Application Lifecycle
+
+```text
+        SUCCESS
+           |
+           v
+   Controlled Failure
+           |
+           v
+         FAILED
+           |
+           v
+   Configuration Restored
+           |
+           v
+        SUCCESS
+```
+
+### Final Validation Summary
+
+| Validation area | Result |
+| --- | --- |
+| Successful end-to-end execution | Passed |
+| Deployed security configuration | Passed |
+| Controlled failure handling | Passed |
+| Recovery validation | Passed |
+| Static security analysis | Passed |
+| Dependency consistency | Passed |
+| Repository structure inspection | Passed |
+
+These scenarios validate the tested application and monitoring lifecycle in the local development environment.
+
+Recovery is manual, and the tests do not demonstrate automatic recovery, high availability, or comprehensive fault tolerance.
+
+---
+
+## Monitoring Infrastructure Security Assessment
+
+The external monitoring images were assessed separately using Trivy.
+
+The assessment focused on fixable HIGH and CRITICAL vulnerability findings.
+
+### Pushgateway Vulnerability Assessment
+
+An initial assessment of Pushgateway v1.11.1 identified:
+
+| Severity | Fixable findings |
+| --- | ---: |
+| HIGH | 48 |
+| CRITICAL | 1 |
+| Total | 49 |
+
+An updated Pushgateway image was assessed and selected.
+
+| Severity | Initial image | Updated image |
+| --- | ---: | ---: |
+| HIGH | 48 | 2 |
+| CRITICAL | 1 | 0 |
+| Total | 49 | 2 |
+
+The updated image reduced detected fixable HIGH and CRITICAL findings by approximately 95.9%.
+
+The remaining HIGH findings were associated with Go networking dependencies.
+
+### External Monitoring Image Assessment
+
+The following results were obtained during the local monitoring infrastructure assessment between 29 November and 2 December 2026.
+
+| Component | Fixable HIGH | Fixable CRITICAL |
+| --- | ---: | ---: |
+| Pushgateway | 2 | 0 |
+| Prometheus | 2 | 0 |
+| Grafana | 18 | 0 |
+| LogSentinel | 0 | 0 |
+
+The findings represent package-level vulnerability occurrences rather than necessarily unique CVEs.
+
+The assessment used Trivy v0.76.2.
+
+### Risk Treatment
+
+The monitoring images were retained for controlled local development and integration testing.
+
+The following measures were implemented:
+
+- Pinning monitoring images by digest.
+- Binding published monitoring ports to the host loopback interface.
+- Using a dedicated Docker monitoring network.
+- Mounting configuration files in read-only mode.
+- Separating persistent data from version-controlled configuration.
+- Using Grafana authentication.
+- Avoiding credentials in committed provisioning files.
+- Maintaining the existing LogSentinel application security gate.
+- Documenting residual vulnerability findings.
+
+A preliminary keyword-based inspection of the monitoring configuration files found no matches for common credential and secret-related patterns.
+
+This inspection does not replace dedicated secret scanning.
+
+### Security Assessment Limitations
+
+The external monitoring images still contained known fixable HIGH severity findings at the time of assessment.
+
+The local risk treatment does not constitute production approval or demonstrate that the vulnerabilities cannot be exploited.
+
+Prometheus and Pushgateway do not currently use TLS or authentication in this local deployment.
+
+The monitoring network does not enforce comprehensive network isolation.
+
+Image digest pinning ensures image identity but does not guarantee image security or automatically apply future security updates.
+
+The external monitoring images should be reassessed and updated before any production deployment.
+
+---
+
+## Operational Management
+
+### Stop the Monitoring Infrastructure
+
+```bash
+docker stop logsentinel-grafana-test
+
+docker stop logsentinel-prometheus
+
+docker stop logsentinel-pushgateway
+```
+
+Stopping the containers preserves the configured Docker volumes.
+
+### Restart the Monitoring Infrastructure
+
+```bash
+docker start logsentinel-pushgateway
+
+docker start logsentinel-prometheus
+
+docker start logsentinel-grafana-test
+```
+
+Verify container status:
+
+```bash
+docker ps
+```
+
+Verify service health:
+
+```bash
+curl -f http://localhost:9091/-/healthy
+
+curl -f http://localhost:9090/-/ready
+
+curl -f http://localhost:3001/api/health
+```
+
+Because Pushgateway does not currently use persistent storage, execute LogSentinel again after restarting it.
+
+### Remove the Kubernetes Workload
+
+Remove the Job and its associated Pod:
 
 ```bash
 kubectl delete -f k8s/job.yaml
@@ -960,43 +2631,239 @@ Remove the ConfigMap:
 kubectl delete -f k8s/configmap.yaml
 ```
 
-To execute the Job again, ensure the required image is available in the node and reapply the ConfigMap and Job manifests in that order.
+To execute the Job again, ensure that the required image is available in the node and that the monitoring infrastructure is running.
+
+Reapply the ConfigMap and Job manifests in that order.
+
+### Remove the LogSentinel Metric Group
+
+When permanently decommissioning the monitored batch application, its Pushgateway metric group can be explicitly removed:
+
+```bash
+curl -X DELETE \
+  http://localhost:9091/metrics/job/logsentinel
+```
+
+This removes the current metric group from Pushgateway.
+
+Previously collected Prometheus samples remain subject to the configured retention policy.
+
+### Remove Monitoring Containers
+
+If the monitoring containers are no longer required:
+
+```bash
+docker stop \
+  logsentinel-grafana-test \
+  logsentinel-prometheus \
+  logsentinel-pushgateway
+```
+
+```bash
+docker rm \
+  logsentinel-grafana-test \
+  logsentinel-prometheus \
+  logsentinel-pushgateway
+```
+
+The named volumes are intentionally retained.
+
+They should only be deleted when their stored data is no longer required.
+
+The original manually configured Grafana backup container and its volume are not affected by these commands.
+
+---
 
 ## Current Limitations
 
-LogSentinel is an early-stage engineering project with several known limitations:
+LogSentinel is an early-stage engineering project with several known limitations.
+
+### Log Parsing and Detection
 
 - SSH log parsing supports a limited set of password authentication formats.
 - SSH syslog timestamps require an explicit reference year through the `--year` CLI argument.
 - Log files spanning December and January are not yet handled with automatic year rollover detection.
 - Unsupported and malformed log entries are skipped rather than stored for further inspection.
 - Detection thresholds are configurable in Python code but are not yet exposed through external configuration files or CLI arguments.
-- External Kubernetes configuration currently covers the reference year only.
-- Alerts are printed locally rather than exported as structured records.
+- Detection rules identify suspicious patterns but do not independently confirm attacks.
 - Log ingestion is file-based rather than continuous or real-time.
+
+### Data Management
+
+- Individual security events and alerts are not yet persisted in a relational database.
+- Alerts are printed locally rather than exported to a structured event storage system.
+- The application does not yet expose a REST API.
+- There is no dedicated investigation interface for individual security events.
+- Prometheus stores aggregated metrics rather than individual authentication records.
+
+### Kubernetes and Infrastructure
+
 - Kubernetes execution has been validated in a local, single-node development environment only.
 - Kubernetes resource settings have not yet been optimised through load testing.
 - Kubernetes configuration and runtime security tests are performed manually and are not yet integrated into CI.
+- Kubernetes-to-Pushgateway connectivity depends on the validated Docker Desktop networking configuration.
+- The monitoring infrastructure is deployed outside Kubernetes.
+- The complete monitoring stack has not yet been independently validated through a fresh installation from an empty environment.
+- Persistent volume configuration has been verified, but dedicated persistence testing across container replacement remains pending.
+- Deployment automation is not yet implemented through Docker Compose or a dedicated Infrastructure as Code framework.
+
+### Monitoring and Observability
+
+- Application metrics represent the latest successful batch rather than cumulative processing totals.
+- Pushgateway metrics do not automatically expire.
+- Pushgateway currently stores metrics in memory.
+- Pushgateway restarts require metrics to be republished.
+- Recovery procedures are manual.
+- Concurrent batch executions using the same grouping key are not explicitly coordinated.
+- Not every possible application failure is guaranteed to publish a failure status.
+- Abrupt process termination and some unexpected exceptions may leave the previous reported execution status unchanged.
+- Monitoring publication error handling does not cover every possible malformed endpoint or protocol failure.
+- The execution status panel requires improved No data colour handling.
+- Prometheus self-monitoring is not an independent external availability check.
+- Alertmanager and automated notification policies are not yet implemented.
+- Centralised log aggregation and distributed tracing are not yet implemented.
+- Performance benchmarks and service-level objectives have not yet been established.
+
+### Security and Software Delivery
+
 - The CI pipeline implements automated testing and security scanning, but not continuous delivery or automated deployment.
-- The security gate does not block vulnerability findings for which no fix is available.
+- The application security gate does not block vulnerability findings for which no fix is available.
+- External monitoring images are not covered by the application image security gate.
+- External monitoring images contain documented residual vulnerability findings.
+- Prometheus and Pushgateway do not currently use TLS or authentication.
+- Comprehensive network isolation and network policies are not yet implemented.
+- Dedicated automated secret scanning is not yet implemented.
 - Dynamic application security testing (DAST) is not currently implemented.
-- Operational metrics and monitoring dashboards are not yet implemented.
-- The project is not a production-ready or distributed monitoring system.
+- Dependency pinning does not yet include a complete hash-verified lockfile.
+- The project is not a production-ready, highly available, or distributed monitoring system.
+
+---
 
 ## Roadmap
 
-Planned improvements include:
+### Next Development Phase — Data Management and Application Services
 
-1. Further SSH log parsing and timestamp handling improvements.
-2. External configuration for detection rules.
-3. Additional authentication detection rules.
-4. Structured alert output and operational metrics.
-5. Further Kubernetes security validation, automated policy checks, and resource profiling.
-6. Prometheus and Grafana integration for observability.
-7. Infrastructure as Code and deployment automation.
-8. Improved Linux log ingestion.
-9. Statistical and machine learning-based anomaly detection.
-10. Further packaging and distributed execution capabilities.
+The next development phase focuses on extending LogSentinel from a batch security analysis application into a more complete security data processing and investigation platform.
+
+```text
+                    SSH Authentication Logs
+                              |
+                              v
+                         LogSentinel
+                              |
+                   +----------+----------+
+                   |                     |
+                   v                     v
+            Operational Metrics    Security Events
+                   |               and Alerts
+                   |                     |
+                   v                     v
+              Pushgateway           PostgreSQL
+                   |                     |
+                   v              +------+------+
+               Prometheus         |             |
+                   |              v             v
+                   v           FastAPI       Jupyter
+                Grafana           |
+                                  v
+                           Web Interface
+```
+
+The proposed architecture separates operational monitoring from persistent security event storage.
+
+Prometheus and Grafana will continue to provide aggregated metrics and operational observability.
+
+PostgreSQL will provide structured storage for individual security events, alerts, and application execution records.
+
+### Step 12 — Relational Database Integration
+
+Planned technologies:
+
+- SQL.
+- PostgreSQL.
+- Python database integration.
+
+Planned objectives:
+
+- Design a relational data model.
+- Define primary and foreign keys.
+- Persist application execution records.
+- Store structured security events.
+- Store generated security alerts.
+- Implement relational queries and aggregations.
+- Introduce appropriate constraints and indexes.
+- Validate database integration through automated tests.
+
+### Step 13 — REST API Development
+
+Planned technology:
+
+- FastAPI.
+
+Planned objectives:
+
+- Expose structured security data through REST endpoints.
+- Implement request and response validation.
+- Retrieve application execution records.
+- Retrieve and filter security events.
+- Retrieve and filter generated alerts.
+- Introduce API documentation.
+- Implement API integration tests.
+
+### Step 14 — Security Investigation Interface
+
+Planned technologies:
+
+- HTML.
+- CSS.
+- JavaScript.
+
+Planned objectives:
+
+- Develop a lightweight web interface.
+- Retrieve structured security data from the REST API.
+- Display individual security events.
+- Display generated alerts.
+- Implement basic filtering and investigation functionality.
+- Complement the existing Grafana monitoring dashboard.
+
+### Step 15 — Exploratory Data Analysis
+
+Planned technologies:
+
+- Jupyter Notebook.
+- pandas.
+- Python data visualisation libraries.
+
+Planned objectives:
+
+- Retrieve security data from PostgreSQL.
+- Perform exploratory data analysis.
+- Analyse authentication patterns.
+- Analyse failed login distributions.
+- Investigate detection rule results.
+- Explore temporal and statistical characteristics of authentication activity.
+- Document reproducible analytical workflows.
+
+### Longer-Term Improvements
+
+- Further SSH log parsing and timestamp handling improvements.
+- External configuration for detection rules.
+- Additional authentication detection rules.
+- Improved Linux log ingestion.
+- Structured logging and centralised log aggregation.
+- Automated monitoring notifications.
+- Further Kubernetes security validation and automated policy checks.
+- Resource profiling and performance testing.
+- Infrastructure as Code and deployment automation.
+- Continuous delivery and automated deployment.
+- Improved monitoring infrastructure security.
+- Statistical and machine learning-based anomaly detection.
+- Further packaging and distributed execution capabilities.
+
+All roadmap components represent planned functionality and are not part of the current validated implementation.
+
+---
 
 ## Engineering Focus
 
@@ -1006,6 +2873,7 @@ LogSentinel is an evolving security engineering project used to explore:
 - Security monitoring and detection engineering.
 - Modular Python software development.
 - Automated testing and regression prevention.
+- Dependency management.
 - Continuous integration and development automation.
 - Shift-left security and DevSecOps practices.
 - Static application security testing.
@@ -1016,7 +2884,14 @@ LogSentinel is an evolving security engineering project used to explore:
 - Container runtime security hardening.
 - Configuration management and failure recovery.
 - Infrastructure troubleshooting and software reliability.
-- Observability and operational monitoring.
+- Application metrics instrumentation.
+- Batch workload observability.
+- Prometheus monitoring and PromQL.
+- Grafana dashboard development.
+- Configuration as Code.
+- Reproducible infrastructure configuration.
 - Statistical approaches to anomaly detection.
 
-The project follows an incremental development approach, combining practical implementation, automated validation, security assessment, and technical documentation.
+The project follows an incremental development approach, combining practical implementation, automated validation, security assessment, architectural decisions, and technical documentation.
+
+Its objective is to develop a practical understanding of the complete software engineering lifecycle, from application development and testing to secure deployment, operational monitoring, and future data-driven security analysis.

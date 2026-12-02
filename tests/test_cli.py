@@ -99,3 +99,49 @@ def test_cli_requires_year():
 
     assert result.returncode != 0
     assert "the following arguments are required: --year" in result.stderr
+
+def test_cli_hides_metrics_by_default():
+    result = run_cli("--input", "data/security.log")
+
+    assert result.returncode == 0
+    assert "Detected alerts:" in result.stdout
+    assert "Prometheus metrics:" not in result.stdout
+    assert "logsentinel_events_processed" not in result.stdout
+
+
+def test_cli_shows_metrics():
+    result = run_cli(
+        "--input", "data/security.log",
+        "--show-metrics",
+    )
+
+    assert result.returncode == 0
+    assert "Prometheus metrics:" in result.stdout
+    assert "logsentinel_events_processed 15.0" in result.stdout
+    assert "logsentinel_failed_logins 13.0" in result.stdout
+    assert "logsentinel_successful_logins 2.0" in result.stdout
+    assert "logsentinel_alerts_generated 2.0" in result.stdout
+    assert 'logsentinel_alerts_by_rule{rule_id="LS-001"} 1.0' in result.stdout
+    assert 'logsentinel_alerts_by_rule{rule_id="LS-002"} 1.0' in result.stdout
+
+
+def test_cli_processing_duration():
+    result = run_cli(
+        "--input", "data/security.log",
+        "--show-metrics",
+    )
+
+    assert result.returncode == 0
+
+    duration_lines = [
+        line for line in result.stdout.splitlines()
+        if line.startswith(
+            "logsentinel_processing_duration_seconds "
+        )
+    ]
+
+    assert len(duration_lines) == 1
+
+    duration = float(duration_lines[0].split()[1])
+
+    assert 0 <= duration < float("inf")

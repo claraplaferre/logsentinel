@@ -1,29 +1,33 @@
 apiVersion: batch/v1
 kind: Job
-
 metadata:
   name: logsentinel-job
-
 spec:
   backoffLimit: 0
-
   template:
     spec:
       automountServiceAccountToken: false
-
       containers:
         - name: logsentinel
           image: logsentinel:dev
           imagePullPolicy: Never
           command: ["python", "-m", "src.logsentinel.main"]
-          args: ["--year", "$(REFERENCE_YEAR)"]
-
+          args:
+            - "--year"
+            - "$(REFERENCE_YEAR)"
+            - "--pushgateway"
+            - "$(PUSHGATEWAY_URL)"
           env:
             - name: REFERENCE_YEAR
               valueFrom:
                 configMapKeyRef:
                   name: logsentinel-config
                   key: REFERENCE_YEAR
+            - name: PUSHGATEWAY_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: logsentinel-config
+                  key: PUSHGATEWAY_URL
           resources:
             requests:
               cpu: "100m"
@@ -31,7 +35,6 @@ spec:
             limits:
               cpu: "250m"
               memory: "128Mi"
-
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
@@ -43,5 +46,4 @@ spec:
                 - ALL
             seccompProfile:
               type: RuntimeDefault
-
       restartPolicy: Never

@@ -5,7 +5,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --only-upgrade libzstd1 \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements.txt ./
+
+RUN python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip uninstall -y pip
 
 RUN groupadd --gid 10001 logsentinel \
@@ -14,8 +20,6 @@ RUN groupadd --gid 10001 logsentinel \
         --no-create-home \
         --shell /usr/sbin/nologin \
         logsentinel
-
-WORKDIR /app
 
 COPY src/ ./src/
 COPY data/ ./data/
