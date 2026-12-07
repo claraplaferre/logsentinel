@@ -1,4 +1,11 @@
 import argparse
+import psycopg
+
+from .database import (
+    DatabaseConfig,
+    DatabaseConfigurationError,
+    persist_run,
+)
 import time
 import sys
 from pathlib import Path
@@ -58,6 +65,11 @@ def main() -> None:
         default=None,
         help="Pushgateway endpoint for publishing Prometheus metrics",
     )
+    parser.add_argument(
+        "--database",
+        action="store_true",
+        help="Persist execution results in PostgreSQL",
+    )
     args = parser.parse_args()
 
     if not 1 <= args.year <= 9999:
@@ -98,7 +110,37 @@ def main() -> None:
         report_execution_failure(args.pushgateway)
         raise
     duration_seconds = time.perf_counter() - start_time
+    if args.database:
+        try:
+            config = DatabaseConfig.from_env()
 
+            run_id = persist_run(
+                config,
+                events,
+                alerts,
+                duration_seconds,
+            )
+
+        except DatabaseConfigurationError as exc:
+            print(
+                f"Database configuration error: {exc}",
+                file=sys.stderr,
+            )
+            report_execution_failure(args.pushgateway)
+            raise SystemExit(1) from None
+
+        except psycopg.Error:
+            print(
+                "Database persistence failed.",
+                file=sys.stderr,
+            )
+            report_execution_failure(args.pushgateway)
+            raise SystemExit(1) from None
+
+        print(
+            f"\nExecution stored in PostgreSQL "
+            f"(run_id={run_id})."
+        )
     registry = build_metrics(
         events,
         alerts,

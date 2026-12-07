@@ -2,11 +2,11 @@
 
 LogSentinel is a personal Python-based security engineering project for analysing Linux SSH authentication logs, detecting suspicious activity through configurable rule-based detection, and monitoring application behaviour through an integrated observability infrastructure.
 
-The project combines security log analysis, detection engineering, automated testing, DevSecOps practices, container security, Kubernetes orchestration, and operational monitoring.
+The project combines security log analysis, detection engineering, automated testing, DevSecOps practices, container security, Kubernetes orchestration, operational monitoring, and relational data management.
 
 It provides a hands-on environment for exploring secure software development, infrastructure automation, software reliability, and reproducible application execution.
 
-> **Status:** v0.1 — Functional prototype with two detection rules, a command-line interface, 63 automated tests, security-focused CI, hardened Docker containers, validated local Kubernetes execution, Prometheus metrics, Pushgateway integration, and an automatically provisioned Grafana dashboard.
+> **Status:** v0.1 — Functional prototype with two detection rules, a command-line interface, 96 locally passing tests with database integration enabled, PostgreSQL persistence, security-focused CI, hardened Docker containers, validated local Kubernetes execution, Prometheus metrics, Pushgateway integration, and an automatically provisioned Grafana dashboard.
 
 ---
 
@@ -15,6 +15,8 @@ It provides a hands-on environment for exploring secure software development, in
 | Area | Technologies |
 | --- | --- |
 | Programming | Python |
+| Relational Database | PostgreSQL 17.12 |
+| Database Access | Psycopg 3.3.9, SQL |
 | Systems & Networking | Linux, SSH, IPv4, IPv6 |
 | Automated Testing | pytest |
 | Version Control | Git, GitHub |
@@ -39,7 +41,7 @@ It provides a hands-on environment for exploring secure software development, in
 
 - Parse SSH authentication logs containing successful and failed password attempts.
 - Convert valid log entries into structured `SecurityEvent` objects.
-- Validate IPv4 and IPv6 source addresses.
+- Validate and canonicalise IPv4 and IPv6 source addresses; reject scoped IPv6 addresses.
 - Validate SSH service identifiers, process identifiers, usernames, and port numbers.
 - Skip malformed or unsupported log entries.
 - Group failed authentication attempts by source IP.
@@ -50,7 +52,7 @@ It provides a hands-on environment for exploring secure software development, in
 
 ### Software Quality and DevSecOps
 
-- Validate application behaviour through 63 automated tests.
+- Validate application behaviour through 96 locally passing tests, including database integration tests.
 - Perform static application security testing with Bandit.
 - Scan Docker images for known vulnerabilities using Trivy.
 - Enforce an automated container vulnerability security gate in CI.
@@ -85,6 +87,16 @@ It provides a hands-on environment for exploring secure software development, in
 - Validate monitoring infrastructure failure and recovery.
 - Automatically provision Grafana dashboards and data sources.
 - Integrate Kubernetes batch execution with the monitoring infrastructure.
+
+---
+
+### Relational Data Management
+
+- Optionally persist execution records, security events, alerts and targeted accounts in PostgreSQL.
+- Use parameterised SQL, atomic transactions and relational integrity constraints.
+- Analyse historical execution data through SQL joins and aggregations.
+- Separate administrator and application roles and use SCRAM-SHA-256 authentication.
+- Validate database behaviour in a dedicated test database.
 
 ---
 
@@ -131,53 +143,35 @@ Unlike LS-001, this rule does not require attempts against multiple user account
 ## Application Architecture
 
 ```text
-                  SSH Authentication Logs
-                            |
-                            v
-                        Log Parser
-                            |
-                            v
-                       SecurityEvent
-                            |
-                 +----------+----------+
-                 |                     |
-                 v                     v
-          Detection Engine          Reporting
-             /       \                 |
-            v         v                v
-         LS-001     LS-002        Summary Report
-            \         /                |
-             v       v                 |
-            SecurityAlert              |
-                 |                     |
-                 +----------+----------+
-                            |
-                 +----------+----------+
-                 |                     |
-                 v                     v
-              CLI Output        Metrics Instrumentation
-                                       |
-                                       v
-                               Prometheus Registry
-                                       |
-                                       v
-                                Metrics Publisher
-                                       |
-                                       v
-                                  Pushgateway
-                                       |
-                                       v
-                                   Prometheus
-                                       |
-                                       v
-                                    Grafana
+SSH Authentication Logs
+          |
+      Log Parser
+          |
+     SecurityEvent
+          |
+   Detection Engine (LS-001 / LS-002)
+          |
+   Events, Alerts and Summary Report
+          |
+          +----> CLI Output
+          |
+          +----> PostgreSQL (optional --database)
+          |       runs / events / alerts / alert_users
+          |
+          +----> Metrics Registry
+                    |
+                 Pushgateway (optional)
+                    |
+                 Prometheus
+                    |
+                   Grafana
 ```
 
 The application separates log parsing, event models, detection rules, configuration, reporting, metrics instrumentation, metrics publication, and CLI execution into individual Python modules.
 
 This modular architecture supports maintainability, independent testing, separation of responsibilities, and future extensions.
 
-Metrics publication is optional during local CLI execution, allowing the core detection engine to operate independently of the monitoring infrastructure.
+Metrics publication and database persistence are independently enabled CLI options. The core detection engine can operate without either infrastructure. PostgreSQL stores individual records; Prometheus stores aggregate operational metrics.
 
 ---
 
@@ -188,6 +182,11 @@ logsentinel/
 ├── .github/
 │   └── workflows/
 │       └── tests.yml
+├── database/
+│   ├── Dockerfile
+│   ├── schema.sql
+│   ├── permissions.sql
+│   └── queries.sql
 ├── data/
 │   └── security.log
 ├── k8s/
@@ -208,6 +207,7 @@ logsentinel/
 │   └── logsentinel/
 │       ├── __init__.py
 │       ├── config.py
+│       ├── database.py
 │       ├── detection.py
 │       ├── main.py
 │       ├── metrics.py
@@ -218,11 +218,14 @@ logsentinel/
 ├── tests/
 │   ├── test_cli.py
 │   ├── test_config.py
+│   ├── test_database.py
+│   ├── test_database_integration.py
 │   ├── test_detection.py
 │   ├── test_metrics.py
 │   ├── test_monitoring.py
 │   ├── test_parser.py
 │   └── test_publisher.py
+├── .env.example
 ├── .dockerignore
 ├── .gitignore
 ├── Dockerfile
@@ -334,6 +337,23 @@ Without the `--pushgateway` argument, the application does not attempt to publis
 
 ---
 
+### Persist Execution Results
+
+After configuring PostgreSQL as described in the Relational Database Integration section, run:
+
+```bash
+(
+  set -a
+  source .env
+  set +a
+  python -m src.logsentinel.main --year 2026 --database
+)
+```
+
+Without `--database`, no database connection is required.
+
+---
+
 ## Example Output
 
 Running LogSentinel with the included sample dataset produces:
@@ -387,9 +407,12 @@ File: `requirements.txt`
 
 ```text
 prometheus-client==0.26.0
+psycopg[binary]==3.3.9
 ```
 
 The Prometheus Python Client provides the functionality required to generate, register, expose, and publish application metrics.
+
+Psycopg 3 provides PostgreSQL connectivity and parameterised SQL execution.
 
 ### Development Dependencies
 
@@ -433,9 +456,15 @@ Run the test suite:
 python -m pytest -q
 ```
 
-**Latest local test results: 63 tests passing.**
+**Latest local test results (7 December 2026): 96 tests passing with database integration enabled.**
+
+The full run completed in 10.80 seconds. Database integration requires a dedicated PostgreSQL test database; see the database testing section below.
 
 The test suite covers:
+
+### Database Testing
+
+Database tests cover configuration, persistence and failure handling. Live integration tests complement isolated Python tests by exercising PostgreSQL itself. The test database is separate from the application database.
 
 ### Parser and Detection Testing
 
@@ -555,11 +584,11 @@ Run the scan locally:
 python -m bandit -r src/
 ```
 
-Latest local validation on 2 December 2026:
+Latest local validation on 7 December 2026:
 
 | Validation | Result |
 | --- | ---: |
-| Lines of code scanned | 410 |
+| Lines of code scanned | 598 |
 | LOW findings | 0 |
 | MEDIUM findings | 0 |
 | HIGH findings | 0 |
@@ -654,7 +683,7 @@ Implemented measures include:
 
 - Using a slim Python base image.
 - Updating the base image during builds.
-- Upgrading the affected `libzstd1` operating system package.
+- Upgrading affected `libzstd1`, `libssl3t64`, `openssl` and `openssl-provider-legacy` operating system packages.
 - Installing only the required Python runtime dependencies.
 - Removing pip from the final runtime filesystem after dependency installation.
 - Removing temporary APT package lists.
@@ -744,6 +773,12 @@ The introduction of monitoring dependencies did not introduce detected fixable H
 These figures represent package-level vulnerability findings, not necessarily unique CVEs.
 
 Results may change as base images, packages, and vulnerability databases evolve.
+
+---
+
+### Database Integration Image Assessment
+
+On 5 December 2026, six fixable HIGH findings associated with OpenSSL packages were remediated. A scan of `logsentinel:db-test` on 7 December reported zero fixable HIGH or CRITICAL findings in scanned OS and Python packages. This is a scoped result, not a guarantee of vulnerability absence. The scanned image predates the final source changes and must be rebuilt for final CI validation.
 
 ---
 
@@ -1350,7 +1385,7 @@ time.perf_counter()
 
 The measured duration includes log loading, detection, and report generation.
 
-It does not represent the complete Kubernetes Job duration and excludes container startup, scheduling, and metrics publication.
+It does not represent the complete Kubernetes Job duration and excludes container startup, scheduling, database persistence, and metrics publication.
 
 Successful execution timestamps are generated using:
 
@@ -2575,6 +2610,283 @@ The external monitoring images should be reassessed and updated before any produ
 
 ---
 
+## Relational Database Integration
+
+PostgreSQL provides persistent, structured storage for the results of individual LogSentinel batch executions. It complements rather than replaces Prometheus and Grafana.
+
+### Architecture and Data Model
+
+The Python database module (`src/logsentinel/database.py`) uses Psycopg 3 and direct parameterised SQL instead of an ORM. Database schema, permissions and analytical queries are maintained separately in the `database/` directory.
+
+```mermaid
+erDiagram
+    RUNS ||--o{ EVENTS : contains
+    RUNS ||--o{ ALERTS : generates
+    ALERTS ||--o{ ALERT_USERS : targets
+    RUNS {
+        bigint run_id PK
+        timestamptz executed_at
+        text status
+        double duration_seconds
+    }
+    EVENTS {
+        bigint event_id PK
+        bigint run_id FK
+        timestamp timestamp
+        text username
+        inet source_ip
+        boolean success
+    }
+    ALERTS {
+        bigint alert_id PK
+        bigint run_id FK
+        text rule_id
+        inet source_ip
+        integer failed_attempts
+    }
+    ALERT_USERS {
+        bigint alert_id PK,FK
+        text username PK
+    }
+```
+
+| Table | Responsibility |
+| --- | --- |
+| `runs` | Execution identity, timestamp, status and processing duration |
+| `events` | Parsed authentication records belonging to a run |
+| `alerts` | Detection results belonging to a run |
+| `alert_users` | Individual targeted usernames associated with an alert |
+
+The composite primary key of `alert_users` prevents duplicate usernames within an alert. The unique constraint on `(run_id, rule_id, source_ip)` prevents duplicate alerts for the same rule and address within one execution. The same address may trigger different rules or appear in different executions.
+
+### Integrity Constraints and Indexes
+
+- Identity-generated primary keys for runs, events and alerts.
+- Foreign keys with cascading deletion from runs to events and alerts, and from alerts to targeted usernames.
+- NOT NULL constraints on required fields.
+- CHECK constraints for valid run status, finite non-negative duration, non-empty trimmed usernames and rule identifiers, positive alert counts and host-only IPv4/IPv6 addresses.
+- PostgreSQL `INET` storage for source addresses; the parser canonicalises equivalent address representations and rejects scoped IPv6 addresses.
+- Execution timestamps use `TIMESTAMPTZ`; parsed log timestamps use `TIMESTAMP WITHOUT TIME ZONE` because the source format does not provide timezone information.
+
+Eight explicit B-tree indexes support filtering by execution time, run identifier, event timestamp, source address, username and detection rule. Together with five constraint-backed indexes, the schema contains thirteen indexes. Composite indexes also support lookups on their leading columns.
+
+The database does not independently verify detection thresholds, alert-to-event count consistency or the presence of at least one targeted account per alert. These remain application responsibilities.
+
+### Local PostgreSQL Deployment
+
+Validated environment: PostgreSQL 17.12 on Debian Bookworm, Docker, a dedicated bridge network and a named persistent volume. The following instructions are intended for a fresh local installation. Inspect existing resources before running them; do not overwrite existing credentials or remove an existing data volume.
+
+Build the database image from the digest-pinned base and package upgrades defined in `database/Dockerfile`:
+
+```bash
+docker build -t logsentinel-postgres:17.12 -f database/Dockerfile database/
+docker network create logsentinel-database
+docker volume create logsentinel-postgres-data
+```
+
+Generate local administrator credentials without printing the password:
+
+```bash
+(umask 077; set -C; {
+  printf 'POSTGRES_DB=logsentinel\n'
+  printf 'POSTGRES_USER=logsentinel_admin\n'
+  printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+  printf 'POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256\n'
+} > .env.postgres)
+```
+
+```bash
+docker run -d \
+  --name logsentinel-postgres \
+  --network logsentinel-database \
+  --env-file .env.postgres \
+  -p 127.0.0.1:5432:5432 \
+  -v logsentinel-postgres-data:/var/lib/postgresql/data \
+  --health-cmd='pg_isready -U logsentinel_admin -d logsentinel' \
+  --health-interval=10s --health-timeout=5s \
+  --health-retries=5 --health-start-period=30s \
+  logsentinel-postgres:17.12
+```
+
+Check `docker ps` and `docker logs logsentinel-postgres` before proceeding. Initialization arguments only apply to an empty data directory. Existing installations require separate authentication configuration and verification. The fresh SCRAM initialization procedure has not yet been independently rerun from an empty volume.
+
+### Application Credentials and Permissions
+
+Create a private application environment file using the public template as a reference. The following command generates the validated configuration with a random password and refuses to overwrite an existing file:
+
+```bash
+(umask 077; set -C; {
+  printf 'DB_HOST=127.0.0.1\nDB_PORT=5432\nDB_NAME=logsentinel\nDB_USER=logsentinel_app\n'
+  printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+  printf 'DB_CONNECT_TIMEOUT=5\n'
+} > .env)
+```
+
+Connect as administrator:
+
+```bash
+docker exec -it logsentinel-postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U logsentinel_admin -d logsentinel -v ON_ERROR_STOP=1'
+```
+
+In psql, create the application role and set its password using `\password`. Enter the password from the private `.env` file when prompted; do not include it in SQL scripts or shell history.
+
+```sql
+CREATE ROLE logsentinel_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\password logsentinel_app
+REVOKE ALL ON DATABASE logsentinel FROM PUBLIC;
+GRANT CONNECT ON DATABASE logsentinel TO logsentinel_app;
+GRANT USAGE ON SCHEMA public TO logsentinel_app;
+\q
+```
+
+Apply the schema and permissions in order:
+
+```bash
+for file in schema.sql permissions.sql; do
+  docker exec -i logsentinel-postgres \
+    sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U logsentinel_admin -d logsentinel -v ON_ERROR_STOP=1' \
+    < "database/$file" || break
+done
+```
+
+These scripts initialise a new schema; they are not migration scripts and should not be reapplied blindly to an existing database.
+
+| Configuration variable | Local value or purpose |
+| --- | --- |
+| DB_HOST | 127.0.0.1 |
+| DB_PORT | 5432 |
+| DB_NAME | logsentinel |
+| DB_USER | logsentinel_app |
+| DB_PASSWORD | Private application credential |
+| DB_CONNECT_TIMEOUT | 5 seconds |
+
+The application role has CONNECT, schema USAGE, and SELECT and INSERT on the four application tables. UPDATE, DELETE, TRUNCATE and schema creation are not granted. Administrative operations remain separate. This is an append-oriented permission model, not an immutable audit log.
+
+The existing local instance was hardened by replacing trust authentication with SCRAM-SHA-256 and verifying password authentication. Incorrect credentials were rejected. Private environment files are excluded from Git and Docker build contexts; `.env.example` contains no password. Environment variables remain accessible to sufficiently privileged local processes. TLS is not configured.
+
+### Python Persistence and Transaction Management
+
+```text
+Parse logs -> Detect alerts -> Generate report -> Measure processing duration
+                                                       |
+                                                --database enabled?
+                                                       |
+                                               PostgreSQL transaction
+                                                       |
+                                  Insert run -> events -> alerts -> alert_users
+                                                       |
+                                                Commit or rollback
+                                                       |
+                                               Optional metrics publication
+```
+
+Psycopg parameter binding separates SQL statements from data values. Connection and cursor context managers support resource cleanup and transaction management. A successful persistence operation commits the related records together; a failed operation rolls back the transaction rather than retaining a partial batch.
+
+The CLI reports database persistence failure and exits with status 1 when the tested database failure occurs. Database commits and metrics publication are separate operations; a later metrics publication failure cannot undo an already committed database transaction.
+
+### SQL Analytics and Investigation
+
+The version-controlled `database/queries.sql` contains execution summaries, failed authentication counts by source address, targeted account rankings, alert summaries by detection rule, incident investigation joins and an execution-plan inspection.
+
+Run the queries with the application role:
+
+```bash
+(
+  set -a
+  source .env
+  set +a
+  docker exec -i -e PGPASSWORD="$DB_PASSWORD" logsentinel-postgres \
+    psql -h 127.0.0.1 -U logsentinel_app -d logsentinel \
+    -v ON_ERROR_STOP=1 -P pager=off < database/queries.sql
+)
+```
+
+Observed results for sample run 11 on 7 December 2026:
+
+| Measure | Result |
+| --- | ---: |
+| Stored runs | 1 |
+| Stored events | 15 |
+| Failed logins | 13 |
+| Successful logins | 2 |
+| Failed login rate | 86.67% |
+| Stored alerts | 2 |
+| Alert-user associations | 10 |
+
+| Source IP | Failed attempts | Distinct targeted users |
+| --- | ---: | ---: |
+| 203.0.113.42 | 10 | 5 |
+| 198.51.100.17 | 2 | 1 |
+| 192.0.2.55 | 1 | 1 |
+
+Both LS-001 and LS-002 generated an alert for `203.0.113.42`, each containing five failed attempts and five targeted accounts. These alerts can refer to overlapping events; summing their counts does not establish a unique event count. Run identifiers are generated dynamically and may contain gaps after rollback.
+
+`EXPLAIN ANALYZE` showed a Bitmap Index Scan on `idx_events_source_ip` followed by a Bitmap Heap Scan and a run identifier filter. The observed execution time was 1.134 ms for ten matching records. This demonstrates index usage for the tested query, not a general performance benchmark. The current event-based summary omits runs with no events.
+
+### Database Testing and Validation
+
+Local validation included schema creation, representative NOT NULL, CHECK, foreign key and uniqueness violations, transaction rollback, role permissions, successful persistence and controlled database failure. A temporary persistence record survived container replacement using the same named volume.
+
+A dedicated `logsentinel_test` database is used for live integration testing. Never run destructive test cleanup against the application database.
+
+To initialise a new test database on the local server:
+
+```bash
+docker exec logsentinel-postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" createdb -U logsentinel_admin logsentinel_test'
+for file in schema.sql permissions.sql; do
+  docker exec -i logsentinel-postgres \
+    sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U logsentinel_admin -d logsentinel_test -v ON_ERROR_STOP=1' \
+    < "database/$file" || break
+done
+docker exec -i logsentinel-postgres \
+  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U logsentinel_admin -d logsentinel_test -v ON_ERROR_STOP=1' <<'SQL'
+REVOKE ALL ON DATABASE logsentinel_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE logsentinel_test TO logsentinel_app;
+GRANT USAGE ON SCHEMA public TO logsentinel_app;
+SQL
+```
+
+Run the integration-enabled suite:
+
+```bash
+(
+  set -a
+  source .env
+  set +a
+  export DB_NAME=logsentinel_test
+  export RUN_DB_INTEGRATION=1
+  python -m pytest -q
+)
+```
+
+Latest observed full local result before final test-environment adjustments: **96 passed in 10.80s**. Bandit reported zero issues across 598 scanned lines with no skipped lines or files, and `pip check` reported no broken requirements. The test database was subsequently cleaned independently of the application database. The updated GitHub Actions database integration configuration still requires remote validation.
+
+### Database Image Security Assessment
+
+The official PostgreSQL 17 Bookworm, Trixie and Alpine variants were compared using Trivy. Bookworm was selected for local compatibility and its lower observed count of fixable HIGH/CRITICAL findings in that assessment. Finding counts alone do not establish comparative security.
+
+| Fixable findings (5 December 2026 assessment) | Base Bookworm | Patched image |
+| --- | ---: | ---: |
+| Debian packages | 7 | 0 |
+| Go dependencies in gosu | 26 | 26 |
+| Total | 33 | 26 |
+
+The database Dockerfile upgrades affected PAM, zstd and zlib packages. The remaining gosu findings comprise 25 HIGH and one CRITICAL finding. A full scan of the patched image also reported 94 Debian HIGH/CRITICAL findings without available fixes according to the scanner, for 120 total findings across the assessed components. These are package-level findings, not unique CVE counts.
+
+The residual findings are documented rather than suppressed. The database is retained for controlled local development with loopback port binding, a dedicated network, password authentication and least-privilege access. These controls do not establish non-exploitability or production readiness. Reassessment and remediation are required before production deployment. The existing application image security gate is not weakened.
+
+### Database Operational Management
+
+```bash
+docker stop logsentinel-postgres
+docker start logsentinel-postgres
+```
+
+The named volume retains database files across container replacement. It is not a backup. Do not remove the volume unless the stored data is intentionally being discarded. Backup and restore testing, automated migrations, TLS, production secrets management and database-enabled Kubernetes execution remain future work.
+
+
+---
+
 ## Operational Management
 
 ### Stop the Monitoring Infrastructure
@@ -2690,8 +3002,12 @@ LogSentinel is an early-stage engineering project with several known limitations
 
 ### Data Management
 
-- Individual security events and alerts are not yet persisted in a relational database.
-- Alerts are printed locally rather than exported to a structured event storage system.
+- Persistence is opt-in and currently validated through local Python execution.
+- Reprocessing the same input creates a new run rather than deduplicating across runs.
+- Failed executions are not guaranteed to have persistent run records.
+- Database migrations, backup and restore, retention policies, TLS and connection pooling are not implemented.
+- PostgreSQL and Pushgateway do not share a distributed transaction.
+- Kubernetes database connectivity has not yet been validated.
 - The application does not yet expose a REST API.
 - There is no dedicated investigation interface for individual security events.
 - Prometheus stores aggregated metrics rather than individual authentication records.
@@ -2704,7 +3020,7 @@ LogSentinel is an early-stage engineering project with several known limitations
 - Kubernetes-to-Pushgateway connectivity depends on the validated Docker Desktop networking configuration.
 - The monitoring infrastructure is deployed outside Kubernetes.
 - The complete monitoring stack has not yet been independently validated through a fresh installation from an empty environment.
-- Persistent volume configuration has been verified, but dedicated persistence testing across container replacement remains pending.
+- PostgreSQL volume persistence was validated across container replacement; dedicated monitoring-volume persistence tests remain pending.
 - Deployment automation is not yet implemented through Docker Compose or a dedicated Infrastructure as Code framework.
 
 ### Monitoring and Observability
@@ -2728,7 +3044,8 @@ LogSentinel is an early-stage engineering project with several known limitations
 
 - The CI pipeline implements automated testing and security scanning, but not continuous delivery or automated deployment.
 - The application security gate does not block vulnerability findings for which no fix is available.
-- External monitoring images are not covered by the application image security gate.
+- External monitoring and PostgreSQL images are not covered by the application image security gate.
+- PostgreSQL has documented residual vulnerability findings and is restricted to local development.
 - External monitoring images contain documented residual vulnerability findings.
 - Prometheus and Pushgateway do not currently use TLS or authentication.
 - Comprehensive network isolation and network policies are not yet implemented.
@@ -2773,26 +3090,11 @@ The proposed architecture separates operational monitoring from persistent secur
 
 Prometheus and Grafana will continue to provide aggregated metrics and operational observability.
 
-PostgreSQL will provide structured storage for individual security events, alerts, and application execution records.
+PostgreSQL now provides structured storage for individual security events, alerts, and application execution records.
 
 ### Step 12 — Relational Database Integration
 
-Planned technologies:
-
-- SQL.
-- PostgreSQL.
-- Python database integration.
-
-Planned objectives:
-
-- Design a relational data model.
-- Define primary and foreign keys.
-- Persist application execution records.
-- Store structured security events.
-- Store generated security alerts.
-- Implement relational queries and aggregations.
-- Introduce appropriate constraints and indexes.
-- Validate database integration through automated tests.
+Implemented and locally validated: PostgreSQL deployment, relational schema, constraints, indexes, Psycopg persistence, SQL analysis, transaction handling, least-privilege access and database tests. Remote CI validation of this phase remains pending.
 
 ### Step 13 — REST API Development
 
@@ -2861,7 +3163,7 @@ Planned objectives:
 - Statistical and machine learning-based anomaly detection.
 - Further packaging and distributed execution capabilities.
 
-All roadmap components represent planned functionality and are not part of the current validated implementation.
+Steps 13–15 and longer-term improvements represent planned functionality. Step 12 is implemented locally, pending final remote CI validation.
 
 ---
 
@@ -2890,6 +3192,9 @@ LogSentinel is an evolving security engineering project used to explore:
 - Grafana dashboard development.
 - Configuration as Code.
 - Reproducible infrastructure configuration.
+- Relational data modelling and SQL analytics.
+- PostgreSQL administration and least-privilege database access.
+- Transactional Python database integration.
 - Statistical approaches to anomaly detection.
 
 The project follows an incremental development approach, combining practical implementation, automated validation, security assessment, architectural decisions, and technical documentation.

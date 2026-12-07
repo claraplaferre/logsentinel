@@ -68,10 +68,16 @@ def parse_line(
     except (ValueError, IndexError):
         return None    
     try:
-    	ip_address(source_ip)
+        parsed_ip = ip_address(source_ip)
+
+        if getattr(parsed_ip, "scope_id", None) is not None:
+            return None
+
+        source_ip = str(parsed_ip)
+
     except ValueError:
-    	return None
-   
+        return None
+
     return SecurityEvent(
         timestamp=timestamp,
         username=username,

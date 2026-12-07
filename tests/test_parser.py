@@ -209,3 +209,41 @@ def test_parse_line_rejects_invalid_sshd_pid():
     event = parse_line(line, reference_year=2026)
 
     assert event is None
+
+def test_parse_line_normalizes_ipv6():
+    line = (
+        "Sep 08 18:03:45 server sshd[1210]: "
+        "Failed password for admin from "
+        "2001:0db8:0000:0000:0000:0000:0000:0001 "
+        "port 44211 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is not None
+    assert event.source_ip == "2001:db8::1"
+
+
+def test_parse_line_preserves_ipv4():
+    line = (
+        "Sep 08 18:03:45 server sshd[1210]: "
+        "Failed password for admin from "
+        "203.0.113.42 port 44211 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is not None
+    assert event.source_ip == "203.0.113.42"
+
+
+def test_parse_line_rejects_scoped_ipv6():
+    line = (
+        "Sep 08 18:03:45 server sshd[1210]: "
+        "Failed password for admin from "
+        "fe80::1%eth0 port 44211 ssh2"
+    )
+
+    event = parse_line(line, reference_year=2026)
+
+    assert event is None

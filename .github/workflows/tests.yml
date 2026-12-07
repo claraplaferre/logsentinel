@@ -54,3 +54,94 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           skip-setup-trivy: true
+
+
+  postgresql-integration:
+    name: PostgreSQL Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-bookworm
+
+        env:
+          POSTGRES_DB: logsentinel_test
+          POSTGRES_USER: logsentinel_admin
+          POSTGRES_PASSWORD: ci_admin_password
+          POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U logsentinel_admin -d logsentinel_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_NAME: logsentinel_test
+      DB_USER: logsentinel_app
+      DB_PASSWORD: ci_app_password
+      DB_CONNECT_TIMEOUT: "5"
+      RUN_DB_INTEGRATION: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Initialize database role
+        env:
+          PGPASSWORD: ci_admin_password
+        run: |
+          psql -h 127.0.0.1 \
+            -U logsentinel_admin \
+            -d logsentinel_test \
+            -v ON_ERROR_STOP=1 <<'SQL'
+
+          CREATE ROLE logsentinel_app
+          WITH LOGIN
+          PASSWORD 'ci_app_password'
+          NOSUPERUSER
+          NOCREATEDB
+          NOCREATEROLE
+          NOREPLICATION
+          NOBYPASSRLS;
+
+          REVOKE ALL ON DATABASE logsentinel_test FROM PUBLIC;
+          GRANT CONNECT ON DATABASE logsentinel_test TO logsentinel_app;
+          GRANT USAGE ON SCHEMA public TO logsentinel_app;
+
+          SQL
+
+      - name: Apply database schema and permissions
+        env:
+          PGPASSWORD: ci_admin_password
+        run: |
+          psql -h 127.0.0.1 \
+            -U logsentinel_admin \
+            -d logsentinel_test \
+            -v ON_ERROR_STOP=1 \
+            -f database/schema.sql \
+            -f database/permissions.sql
+
+      - name: Run PostgreSQL integration tests
+        run: |
+          python -m pytest tests/test_database_integration.py -v
