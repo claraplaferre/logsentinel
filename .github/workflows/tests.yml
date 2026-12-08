@@ -129,6 +129,21 @@ jobs:
           GRANT CONNECT ON DATABASE logsentinel_test TO logsentinel_app;
           GRANT USAGE ON SCHEMA public TO logsentinel_app;
 
+          CREATE ROLE logsentinel_api
+          WITH LOGIN
+          PASSWORD 'ci_api_password'
+          NOSUPERUSER
+          NOCREATEDB
+          NOCREATEROLE
+          NOREPLICATION
+          NOBYPASSRLS;
+
+          GRANT CONNECT ON DATABASE logsentinel_test
+          TO logsentinel_api;
+
+          GRANT USAGE ON SCHEMA public
+          TO logsentinel_api;
+
           SQL
 
       - name: Apply database schema and permissions
@@ -140,8 +155,27 @@ jobs:
             -d logsentinel_test \
             -v ON_ERROR_STOP=1 \
             -f database/schema.sql \
-            -f database/permissions.sql
-
+            -f database/permissions.sql \
+            -f database/api_permissions.sql
       - name: Run PostgreSQL integration tests
         run: |
           python -m pytest tests/test_database_integration.py -v
+
+      - name: Seed controlled API test data
+        env:
+          PGPASSWORD: ci_admin_password
+        run: |
+          psql -h 127.0.0.1 \
+            -U logsentinel_admin \
+            -d logsentinel_test \
+            -v ON_ERROR_STOP=1 \
+            -f database/api_test_seed.sql
+
+      - name: Run FastAPI PostgreSQL integration tests
+        env:
+          DB_USER: logsentinel_api
+          DB_PASSWORD: ci_api_password
+          RUN_DB_INTEGRATION: "0"
+          RUN_API_INTEGRATION: "1"
+        run: |
+          python -m pytest tests/test_api_integration.py -v
