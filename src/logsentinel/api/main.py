@@ -15,6 +15,7 @@ from .schemas import (
     StatisticsResponse,
 )
 
+from .telemetry import configure_telemetry
 
 app = FastAPI(
     title="LogSentinel API",
@@ -177,3 +178,5 @@ def get_statistics(
         )
 
     return result
+
+configure_telemetry(app)

@@ -3,3 +3,7 @@ psycopg[binary]==3.3.9
 fastapi==0.165.2
 uvicorn==0.56.0
 pydantic==2.14.4
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-instrumentation-fastapi==0.67b1
+opentelemetry-instrumentation-psycopg==0.67b1
