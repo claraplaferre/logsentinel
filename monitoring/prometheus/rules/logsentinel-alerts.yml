@@ -1,0 +1,61 @@
+groups:
+  - name: logsentinel-operational-alerts
+    rules:
+      - alert: LogSentinelExecutionFailed
+        expr: logsentinel_last_run_success{job="logsentinel"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          component: logsentinel
+        annotations:
+          summary: "LogSentinel execution failed"
+          description: "The latest LogSentinel batch execution failed."
+
+      - alert: LogSentinelStaleExecution
+        expr: |
+          time() - logsentinel_last_success_timestamp_seconds{job="logsentinel"} > 86400
+        for: 1m
+        labels:
+          severity: warning
+          component: logsentinel
+        annotations:
+          summary: "LogSentinel execution is stale"
+          description: "No successful execution has been recorded in the last 24 hours."
+
+      - alert: PushgatewayUnavailable
+        expr: up{job="pushgateway"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          component: pushgateway
+        annotations:
+          summary: "Pushgateway is unavailable"
+          description: "Prometheus cannot scrape the Pushgateway endpoint."
+
+      - alert: LogSentinelMetricsMissing
+        expr: |
+          absent(logsentinel_last_run_success{job="logsentinel"})
+        for: 1m
+        labels:
+          severity: warning
+          component: logsentinel
+        annotations:
+          summary: "LogSentinel metrics are missing"
+          description: "Prometheus has no execution status metrics for LogSentinel."
+
+      - alert: LogSentinelHighFailedLoginRate
+        expr: |
+          (
+            logsentinel_failed_logins{job="logsentinel"}
+            /
+            logsentinel_events_processed{job="logsentinel"}
+          ) > 0.8
+          and
+          logsentinel_events_processed{job="logsentinel"} > 0
+        for: 30s
+        labels:
+          severity: warning
+          component: security
+        annotations:
+          summary: "High failed login rate detected"
+          description: "More than 80% of processed events are failed login attempts."
