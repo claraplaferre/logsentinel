@@ -1,0 +1,16 @@
+---
+alertmanager_container_name: logsentinel-alertmanager
+
+alertmanager_image: "prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36"
+
+alertmanager_network: logsentinel-monitoring
+alertmanager_volume: logsentinel-alertmanager-data
+
+alertmanager_host: "127.0.0.1"
+alertmanager_port: 9093
+
+alertmanager_user: "65534:65534"
+alertmanager_memory: "128M"
+alertmanager_cpus: 0.5
+
+alertmanager_config_dir: "{{ (playbook_dir ~ '/../../../monitoring/alertmanager') | realpath }}"

@@ -1,0 +1,108 @@
+---
+- name: Deploy LogSentinel Alertmanager
+  hosts: localhost
+  gather_facts: false
+
+  vars_files:
+    - ../vars/alertmanager.yml
+
+  tasks:
+    - name: Verify Docker connectivity
+      community.docker.docker_host_info:
+      changed_when: false
+
+    - name: Verify Alertmanager configuration exists
+      ansible.builtin.stat:
+        path: "{{ alertmanager_config_dir }}/alertmanager.yml"
+      register: alertmanager_config
+
+    - name: Require Alertmanager configuration
+      ansible.builtin.assert:
+        that:
+          - alertmanager_config.stat.exists
+          - alertmanager_config.stat.isreg
+        fail_msg: "Alertmanager configuration file is missing."
+
+    - name: Ensure monitoring network exists
+      community.docker.docker_network:
+        name: "{{ alertmanager_network }}"
+        driver: bridge
+        state: present
+        appends: true
+
+    - name: Ensure Alertmanager data volume exists
+      community.docker.docker_volume:
+        name: "{{ alertmanager_volume }}"
+        state: present
+
+    - name: Validate Alertmanager configuration
+      community.docker.docker_container:
+        name: logsentinel-alertmanager-config-check
+        image: "{{ alertmanager_image }}"
+        entrypoint:
+          - /bin/amtool
+        command:
+          - check-config
+          - /etc/alertmanager/alertmanager.yml
+        volumes:
+          - "{{ alertmanager_config_dir }}:/etc/alertmanager:ro"
+        network_mode: none
+        user: "{{ alertmanager_user }}"
+        read_only: true
+        cap_drop:
+          - ALL
+        security_opts:
+          - no-new-privileges:true
+        detach: false
+        cleanup: true
+        state: started
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Deploy Alertmanager container
+      community.docker.docker_container:
+        name: "{{ alertmanager_container_name }}"
+        image: "{{ alertmanager_image }}"
+        state: started
+        pull: missing
+        restart_policy: "no"
+
+        user: "{{ alertmanager_user }}"
+        read_only: true
+
+        cap_drop:
+          - ALL
+
+        security_opts:
+          - no-new-privileges:true
+
+        memory: "{{ alertmanager_memory }}"
+        cpus: "{{ alertmanager_cpus }}"
+
+        published_ports:
+          - "{{ alertmanager_host }}:{{ alertmanager_port }}:9093"
+
+        volumes:
+          - "{{ alertmanager_config_dir }}:/etc/alertmanager:ro"
+          - "{{ alertmanager_volume }}:/alertmanager"
+
+        networks:
+          - name: "{{ alertmanager_network }}"
+
+        command:
+          - --config.file=/etc/alertmanager/alertmanager.yml
+          - --storage.path=/alertmanager
+          - --cluster.listen-address=
+
+    - name: Verify Alertmanager readiness
+      ansible.builtin.uri:
+        url: "http://{{ alertmanager_host }}:{{ alertmanager_port }}/-/ready"
+        method: GET
+        status_code: 200
+        return_content: true
+      register: alertmanager_readiness
+      until: alertmanager_readiness.status | default(0) == 200
+      retries: 10
+      delay: 3
+      changed_when: false
+      when: not ansible_check_mode
