@@ -172,6 +172,26 @@ Live database and API integration tests require a dedicated test database and ar
 
 Container controls include non-root execution, restrictive Kubernetes security contexts, dropped capabilities, read-only root filesystems and disabled automatic Service Account token mounting where configured.
 
+## Observability in Action
+
+### Security and Operational Monitoring
+
+![LogSentinel Grafana Dashboard](docs/images/grafana-dashboard.png)
+
+*Grafana dashboard displaying security events, detection results,
+execution status and processing metrics from a controlled test workload.*
+
+### Distributed Tracing
+
+![LogSentinel Jaeger Traces](docs/images/jaeger-traces.png)
+
+*OpenTelemetry traces visualised in Jaeger, showing API request
+latency, span counts and errors during controlled reliability tests.*
+
+Additional operational evidence:
+- [Prometheus alert evaluation](docs/images/prometheus-alerting.png)
+- [Alertmanager alert grouping](docs/images/alertmanager.png)
+
 ## Repository guide
 
 | Path | Purpose |
